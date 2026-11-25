@@ -11,6 +11,11 @@ git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 
 Las claves C1–C10 son las correcciones listadas en la primera celda del notebook.
 
+## claude-v2 — 2026-11-25 · Respaldo previo al plan de experimentos
+Archivo de origen: `3d_rheometer_respaldo_2026-11-25.ipynb`.
+
+- **Código idéntico a claude-v1.** Solo cambian las salidas guardadas: se borraron las gráficas de las pruebas de equilibrio y de Couette. Es el punto de partida limpio antes de reestructurar el notebook.
+
 ## claude-v1 — 2026-11-17 · Primera copia modificada por Claude
 Archivo de origen: `3d_rheometer_claude.ipynb`. Base: `3d_rheometer/3d_rheometer.ipynb` (commit `413b4a5`).
 
