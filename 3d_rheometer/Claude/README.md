@@ -1,0 +1,31 @@
+# `3d_rheometer/Claude/`
+
+Versión del notebook de la tesis modificada con Claude. Sigue el mismo orden de celdas que
+`3d_rheometer/3d_rheometer.ipynb` (el notebook original de Iván) y añade correcciones y pruebas documentadas.
+
+| Archivo | Contenido |
+| --- | --- |
+| `3d_rheometer.ipynb` | Notebook vigente. Cada modificación es un commit nuevo sobre este mismo archivo. |
+| `CHANGELOG.md` | Bitácora de versiones: qué cambió en cada una y por qué. |
+| `FUNCIONES.md` | Explicación detallada de cada función de la sección *Funciones* y de su construcción. |
+
+## Cómo se versiona
+
+- Rama de trabajo: `3d-rheometer-work` (no se toca `main`).
+- Un solo archivo de notebook: las versiones anteriores no se guardan como copias (`_respaldo`, `_v2`…), sino en el
+  historial de Git. Cada versión lleva una etiqueta `claude-vN`.
+- En cada modificación se actualizan juntos el notebook, su entrada en `CHANGELOG.md` y, si cambió alguna
+  función, su apartado en `FUNCIONES.md`.
+
+```bash
+git log --oneline --decorate -- 3d_rheometer/Claude/3d_rheometer.ipynb   # historial
+git diff claude-v3 claude-v4 -- 3d_rheometer/Claude/3d_rheometer.ipynb   # comparar versiones
+git restore --source=claude-v1 -- 3d_rheometer/Claude/3d_rheometer.ipynb # recuperar una versión
+```
+
+| Etiqueta | Fecha | Resumen |
+| --- | --- | --- |
+| `claude-v1` | 2026-11-17 | Primera copia modificada: pared externa, `damp_t`, pruebas del avance |
+| `claude-v2` | 2026-11-25 | Respaldo: mismo código, salidas borradas |
+| `claude-v3` | 2026-11-26 | Plan de experimentos E0–E7, pruebas T0–T1 y correcciones C1–C9 |
+| `claude-v4` | 2026-11-26 | Fuerza de Greenspan normalizada (C10) |
