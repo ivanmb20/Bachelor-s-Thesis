@@ -11,6 +11,16 @@ git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 
 Las claves C1–C10 son las correcciones listadas en la primera celda del notebook.
 
+## claude-v4 — 2026-11-26 · Fuerza de Greenspan normalizada (C10)
+Archivo de origen: `3d_rheometer.ipynb` (versión actual).
+
+- **C10:** el vector de la fuerza se divide entre $r$: $\vec F_{ij} = (-G/r^p + H/r^q)\,\hat r_{ji}$, con $|\vec F| = -G/r^p + H/r^q$, igual que en la tesis. Antes se simulaba en realidad la ley con exponentes $p-1$, $q-1$ (2 y 4).
+- Potencial consistente en `pair_potential_U`, `compute_total_energy` y `diagnose_force_state`: $U(r) = -\frac{G}{(p-1)r^{p-1}} + \frac{H}{(q-1)r^{q-1}}$; bajo `rMin` el potencial es cuadrático y continuo.
+- `assert 1 < p < q`; se imprime el periodo de oscilación de un par en $r_0$ para elegir `h`.
+- Prueba T1 ampliada: signo, magnitud contra Greenspan, $-dU/dr$ numérico y conservación de $K+U$.
+- Velocidades térmicas reajustadas a la nueva $\varepsilon \approx 6.33$: `PHASE_VP_LIST = (1e-7, 2, 3, 4, 6)`, `VISC_VP = 4`, `TEMP_VP_LIST = (3, 4, 5, 6)`; E1 reporta la $T^*$ medida.
+- `build_verlet_list_mod` (versión en Python puro) marcada como deprecada; se conserva como ilustración de la técnica.
+
 ## claude-v3 — 2026-11-26 · Plan de experimentos y correcciones C1–C9
 Archivo de origen: `3d_rheometer_respaldo_antes_greenspan.ipynb`.
 
