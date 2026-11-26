@@ -11,6 +11,20 @@ git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 
 Las claves C1–C10 son las correcciones listadas en la primera celda del notebook.
 
+## claude-v3 — 2026-11-26 · Plan de experimentos y correcciones C1–C9
+Archivo de origen: `3d_rheometer_respaldo_antes_greenspan.ipynb`.
+
+- **C1:** signo de la fuerza corregido, $\vec F_{ij} = (-G/r^p + H/r^q)(\vec r_i - \vec r_j)$: $H$ repele a corta distancia (antes atraía y la red colapsaba hacia `rMin`).
+- **C2:** la gravedad y la masa salen del kernel de numba (`_compute_net_forces_numba`), que ahora solo suma pares; `accelerations` y `energy_state` aceptan masa por partícula.
+- **C3–C5:** `keepInside` documentado y ampliado: raíz de $r^2$ en la copa, `damp_t` separado y medición de la torca por superficie (rotor lateral, cono, tapa, copa) con `_add_torque`; acepta `omega_wall` y `masses`.
+- **C6:** la aceleración se divide entre $m$ una sola vez en la simulación.
+- **C7:** termostato opcional sobre la velocidad peculiar (`thermostat_peculiar`).
+- **C8:** avisos de resolución del gap y de temperatura reducida $T^*$; nuevas funciones `pair_potential_U` y `well_depth`.
+- **C9:** cada frame guardado corresponde al paso completado $s+1$; los `.bin` van a `OUT_DIR`.
+- `derive_parameters()` recalcula las cantidades derivadas para los barridos.
+- Panel de activación con un indicador por prueba; pruebas de verificación T0 (geometría del rotor) y T1 (signo de la fuerza).
+- Plan de experimentos E0–E7 (equilibrio, fase/MSD, perfil de Couette, balance de torca, curva de flujo, $\mu$ contra $T^*$, contra el potencial y contra la geometría) y P3 (flotación), con sus funciones de post-proceso.
+
 ## claude-v2 — 2026-11-25 · Respaldo previo al plan de experimentos
 Archivo de origen: `3d_rheometer_respaldo_2026-11-25.ipynb`.
 
