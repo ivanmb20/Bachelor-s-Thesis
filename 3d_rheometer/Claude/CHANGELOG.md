@@ -5,11 +5,26 @@ La versión más reciente va arriba. Para ver o recuperar una versión:
 
 ```bash
 git log --oneline --decorate -- 3d_rheometer/Claude/3d_rheometer.ipynb
-git diff claude-v4 claude-v5 -- 3d_rheometer/Claude/3d_rheometer.ipynb
+git diff claude-v5 claude-v6 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 ```
 
-Las claves C1–C11 son las correcciones listadas en la primera celda del notebook.
+Las claves C1–C12 son las correcciones listadas en la primera celda del notebook.
+
+## claude-v6 — 2026-11-27 · Celda periódica del gap con la geometría Z3-DIN (C12)
+Base: claude-v5. Propuesta explicada en `PROPUESTA_CELDA_PERIODICA.md`.
+
+- **`GEOMETRY_MODE = "celda_gap"`** (nuevo, por defecto): se simula un trozo del gap cilíndrico, periódico en $\theta$ (giro de $\Delta\theta$ de posición y velocidad) y en $z$ (traslación $H_z$). Arco `SECTOR_ARC = 20` $r_0$ en $R_i$ ($\Delta\theta = 9.67°$), `PERIODIC_Z_LAYERS = 16` ($H_z = 16\,dz$). `"completo"` reproduce v5 exactamente.
+- **Z3-DIN:** `DELTA = 13.555/12.5 = 1.0844`; con `GAP_PARTICLES = 10`, $R_i = 5.924$ cm y $R_o = 6.424$ cm (Z3-DIN escalado 4.74 veces, mismo potencial).
+- **Número de partículas:** 3 296 (el reómetro completo con esta geometría tendría ~11 millones). Costo medido: 2.2 ms por paso.
+- **Imágenes periódicas** en la lista de Verlet por celdas, en los kernels de fuerza (`_min_image_d`, fuerza girada de regreso a $j$) y en energía, diagnóstico, vecino más cercano y $g(r)$ (`min_image_vectors`, `pair_displacements`). Nuevas `apply_periodic` (dentro de `keepInside`), `unwrap_frames` (MSD de E1), `remove_seam_overlaps` (`gen_pp_3d`) y `_greenspan_force_d`.
+- `gen_pp_3d` vectorizada con NumPy (misma red, mismo orden).
+- `rotor_depth`, `apply_boundary_velocity_filter_3D` y `keepInside` sin cono, tapa, fondo ni superficie en la celda; termostato con bins radiales solo en el gap; torca del sector multiplicada por $2\pi/\Delta\theta$.
+- **Velocidades del rotor por tasa de corte reducida:** `ROT_OMEGA` y `SWEEP_OMEGA` con $\dot\gamma^*_i = 0.2$ y `FLOW_GAMMA_STAR = (0.05, 0.1, 0.2, 0.4, 0.8)` para E4 (`omega_from_gamma_star`). Con $R_i = 5.9$ cm, las $\Omega$ anteriores daban tasas de corte de 10 a 190 veces mayores.
+- `temporary_parameters` pasa a la celda de parámetros; la prueba de `dz` la usa para recalcular $H_z$ con cada `DZ_FACTOR`.
+- E7 agrega dos casos de independencia del tamaño de la celda (`SECTOR_ARC=40`, `PERIODIC_Z_LAYERS=32`). P3 (flotación) solo corre en modo completo.
+- Pruebas: T0 según el modo; T0b compara la lista periódica con fuerza bruta con imágenes y verifica $\vec F = -\nabla U$ junto a las caras. Además se comprobó: densidad uniforme en $\theta$ a $T^* \approx 3.4$, energía conservada al 1.4–1.6 % de $K$ en 9 000 pasos con paredes elásticas, y Couette estacionario con torcas equilibradas al 0.4 % (con deslizamiento fuerte en las paredes; ver la propuesta).
+- Se borraron las salidas guardadas.
 
 ## claude-v5 — 2026-11-27 · Gap de 10 partículas con geometría ISO 3219 (C11)
 Base: el notebook de Iván del 27 nov, 16:58 (prueba de `dz` con `dz_factors = (1.15, 1.25, 1.35)` y corrida de E0).

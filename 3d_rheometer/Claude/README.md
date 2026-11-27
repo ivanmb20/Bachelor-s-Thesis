@@ -8,6 +8,7 @@ Versión del notebook de la tesis modificada con Claude. Sigue el mismo orden de
 | `3d_rheometer.ipynb` | Notebook vigente. Cada modificación es un commit nuevo sobre este mismo archivo. |
 | `CHANGELOG.md` | Bitácora de versiones: qué cambió en cada una y por qué. |
 | `FUNCIONES.md` | Explicación detallada de cada función de la sección *Funciones* y de su construcción. |
+| `PROPUESTA_CELDA_PERIODICA.md` | Por qué se necesitan 10 partículas en el gap, por qué el potencial no reduce $N$ y la propuesta de celda periódica. |
 
 ## Cómo se versiona
 
@@ -31,3 +32,4 @@ git restore --source=claude-v1 -- 3d_rheometer/Claude/3d_rheometer.ipynb # recup
 | `claude-v4` | 2026-11-26 | Fuerza de Greenspan normalizada (C10) |
 | — | 2026-11-27 | Cambios de Iván: prueba de `dz` con factores (1.15, 1.25, 1.35) y corrida de E0 |
 | `claude-v5` | 2026-11-27 | Gap de 10 partículas con geometría ISO 3219 y lista de Verlet por celdas (C11) |
+| `claude-v6` | 2026-11-27 | Celda periódica del gap con geometría Z3-DIN, 3 296 partículas (C12) |

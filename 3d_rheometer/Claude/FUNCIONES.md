@@ -1,7 +1,7 @@
 # Funciones de `3d_rheometer.ipynb`: qué hace cada una y por qué está construida así
 
 Este documento recorre, celda por celda, la sección **Funciones** del notebook
-`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v5`, ver `CHANGELOG.md`). Para cada función se explica:
+`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v6`, ver `CHANGELOG.md`). Para cada función se explica:
 
 - **Qué hace**: entradas, salidas y en qué parte de la simulación se usa.
 - **Cómo se construye**: la física o la geometría de la que sale cada línea.
@@ -14,13 +14,16 @@ reescribe y el cambio queda anotado en `CHANGELOG.md`.
 
 ## 0. Contexto: notación y parámetros que usan las funciones
 
-| Código | Tesis | Valor (v5) | Significado |
+| Código | Tesis | Valor (v6) | Significado |
 | --- | --- | --- | --- |
-| `DELTA` | $\delta = R_o/R_i$ | 1.1758 | Relación de radios (ISO 3219: $\delta \le 1.2$) |
+| `GEOMETRY_MODE` | — | `"celda_gap"` | Dominio simulado: celda periódica del gap o reómetro `"completo"` (C12) |
+| `DELTA` | $\delta = R_o/R_i$ | 1.0844 (Z3-DIN) | Relación de radios (ISO 3219: $\delta \le 1.2$); en v5, 1.1758 |
 | `GAP_PARTICLES` | — | 10 | Separaciones $r_0$ a lo ancho del gap |
-| `R_in` | $R_i$ | $10\,r_0/(\delta-1)$ = 2.844 cm | Radio del rotor (cilindro interno); antes 0.60 cm |
-| `R_out` | $R_o$ | $\delta R_i$ = 3.344 cm | Radio de la copa (cilindro externo); antes 0.7055 cm |
-| `kappa` | $\kappa = R_i/R_o$ | 0.8505 | Cociente de radios |
+| `SECTOR_ARC`, `SECTOR_ANGLE` | $\Delta\theta$ | $20\,r_0$ en $R_i$; 9.67° | Ancho de la celda periódica en $\theta$ |
+| `PERIODIC_Z_LAYERS`, `HZ` | $H_z$ | 16 capas; $16\,dz$ | Altura de la celda periódica en $z$ |
+| `R_in` | $R_i$ | $10\,r_0/(\delta-1)$ = 5.924 cm | Radio del rotor (Z3-DIN escalado 4.74 veces); en v4, 0.60 cm |
+| `R_out` | $R_o$ | $\delta R_i$ = 6.424 cm | Radio de la copa; en v4, 0.7055 cm |
+| `kappa` | $\kappa = R_i/R_o$ | 0.9222 | Cociente de radios |
 | `omega` | $\Omega$ | 0 (en reposo) | Velocidad angular del rotor |
 | `G`, `H`, `p`, `q` | $G, H, p, q$ | 0.3, 0.00075, 3, 5 | Constantes de la ley de Greenspan |
 | `r_0` | $r_0$ | 0.05 cm | Distancia de equilibrio de un par |
@@ -52,6 +55,39 @@ Pasar de 2.11 a 10 partículas en el gap multiplica $N$ por $(10/2.11)^3 \approx
 partículas (219 capas). Con la geometría estándar ($\delta = 1.0847$) serían unos 11 millones; con $\delta = 1.2$, el
 límite de la norma, unos 1.3 millones. Solo ~30 % de las partículas están en el gap del cilindro; el resto está bajo
 el rotor y sobre la tapa.
+
+### Celda periódica del gap (C12, `GEOMETRY_MODE = "celda_gap"`)
+
+**Por qué.** Con el reómetro completo y 10 partículas en el gap del Z3-DIN harían falta unos 11 millones de
+partículas (ver `PROPUESTA_CELDA_PERIODICA.md`). El flujo de Couette laminar, $\vec v = v_\theta(r)\,\hat e_\theta$, no
+depende de $\theta$ ni de $z$, así que se simula un trozo del gap cilíndrico: arco de `SECTOR_ARC` $= 20\,r_0$ medido
+en $R_i$ ($\Delta\theta = 9.67°$), altura $H_z = 16\,dz$ y el gap completo de $10\,r_0$. Son **3 296 partículas**.
+
+**Fronteras periódicas.**
+- **En $\theta$:** la imagen de una partícula es la misma partícula **girada** $\pm\Delta\theta$ alrededor del eje $z$
+  (posición y velocidad giradas). No es una traslación: es la simetría del problema. Conserva $L_z$.
+- **En $z$:** traslación de $\pm H_z$, como en las condiciones periódicas usuales.
+
+**Qué cambia en cada función.**
+
+| Función | Cambio |
+| --- | --- |
+| `derive_parameters` | Calcula `SECTOR_ANGLE`, `HZ`, `TORQUE_SCALE` $= 2\pi/\Delta\theta$ y los argumentos `KERNEL_ANGLE`, `KERNEL_HZ` de los kernels (0 en modo completo). En la celda: $L = H_z$, sin fondo ni tapa. `L_ISO`, `LB_ISO` guardan el reómetro representado para la comprobación ISO |
+| `rotor_depth` | En la celda el rotor es un cilindro sin extremos: profundidades del cono y de la tapa infinitas |
+| `gen_pp_3d` | Vectorizada (misma red y mismo orden). Conserva solo $0 \le \theta < \Delta\theta$ y quita, con `remove_seam_overlaps`, una partícula de cada par a menos de $0.8\,r_0$ a través de la cara en $\theta$ (la red cartesiana no coincide consigo misma al girarla; se quitan unas 32) |
+| `build_verlet_list_mod_numba` | Crea imágenes de las partículas a menos de $r_l$ de una cara, para encontrar los pares que se tocan a través de ella. Guarda el índice real $j$ |
+| `_min_image_d` (nueva) | Para cada par elige la imagen de $j$ más cercana a $i$: giro $k \in \{0, \pm1\}$ y traslación en $z$. Como se elige en cada paso, la lista sigue valiendo aunque una partícula cruce una cara |
+| `_compute_net_forces_numba` | Usa `_min_image_d`. La fuerza sobre la imagen se gira $-k\Delta\theta$ antes de restarla a $j$ (tercera ley de Newton en el marco de $j$) |
+| `_greenspan_force_d` (nueva) | El cálculo de la fuerza a partir de $\vec d = \vec r_i - \vec r_j$; `_lj_force_scalar_numba` ahora la llama |
+| `min_image_vectors`, `pair_displacements` (nuevas) | Versión vectorizada de la imagen mínima; las usan la energía, el diagnóstico, el vecino más cercano y $g(r)$ |
+| `should_rebuild_list` | Mide el desplazamiento con imagen mínima: cruzar una cara no cuenta como movimiento |
+| `apply_periodic` (nueva) | Al inicio de `keepInside`: gira $\mp\Delta\theta$ las partículas que salieron por una cara en $\theta$ y aplica el módulo $H_z$ en $z$. Se desactiva la reflexión en fondo y tapa |
+| `unwrap_frames` (nueva) | Reconstruye trayectorias continuas para el MSD (E1), deshaciendo los giros y traslaciones |
+| Termostato, torca | Bins radiales solo en el gap; la torca del sector se multiplica por $2\pi/\Delta\theta$ (anillo completo de altura $H_z$) |
+
+**Validez.** Arco y $H_z$ $\ge 2(r_c + r_{skin})$ (lo comprueba `derive_parameters`). La prueba T0b verifica que la lista
+periódica es idéntica a una búsqueda de fuerza bruta con imágenes y que $\vec F = -\nabla U$ en partículas junto a
+las caras. Con `GEOMETRY_MODE = "completo"` todo se reduce exactamente a la versión anterior.
 
 ### Cómo se encadenan las funciones en un paso de tiempo
 
@@ -202,7 +238,7 @@ débil que $r < R_i$ y se cumple sola; debajo de $z_0$ es la del cono la que man
 
 **Qué hace.** Construye la configuración inicial: `n_layers` capas horizontales de partículas que llenan el
 espacio entre la copa y el rotor. Devuelve las posiciones $(N, 3)$, una lista de colores (rojo/azul según la
-paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales $N = 1\,661\,719$ partículas en 219 capas (en v4: 16 203 en 47).
+paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales (celda del gap, C12) $N = 3\,296$ partículas en 16 capas (en v5, reómetro completo: 1 661 719 en 219; en v4: 16 203 en 47).
 
 **Construcción.**
 
@@ -237,7 +273,7 @@ paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales $N =
 - Las desigualdades no estrictas ($\le$) dejan pasar puntos que caen justo sobre una pared.
 - En v4 el gap tenía solo $(R_o - R_i)/r_0 \approx 2.1$ partículas de ancho. Desde v5 (C11) tiene 10: sobre un
   radio de la región cilíndrica hay 10 partículas entre $R_i$ y $R_o$ (verificado con la red real).
-- `gen_pp_3d` es Python puro: con 1.66 millones de partículas tarda unos segundos, que es poco frente a la simulación.
+- Desde v6 cada capa se genera con NumPy en lugar de un ciclo de Python (mismos puntos, en el mismo orden).
 
 ---
 
