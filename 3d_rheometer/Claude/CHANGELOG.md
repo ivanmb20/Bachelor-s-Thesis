@@ -5,11 +5,22 @@ La versión más reciente va arriba. Para ver o recuperar una versión:
 
 ```bash
 git log --oneline --decorate -- 3d_rheometer/Claude/3d_rheometer.ipynb
-git diff claude-v3 claude-v4 -- 3d_rheometer/Claude/3d_rheometer.ipynb
+git diff claude-v4 claude-v5 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 ```
 
-Las claves C1–C10 son las correcciones listadas en la primera celda del notebook.
+Las claves C1–C11 son las correcciones listadas en la primera celda del notebook.
+
+## claude-v5 — 2026-11-27 · Gap de 10 partículas con geometría ISO 3219 (C11)
+Base: el notebook de Iván del 27 nov, 16:58 (prueba de `dz` con `dz_factors = (1.15, 1.25, 1.35)` y corrida de E0).
+
+- **Radios derivados:** `R_in` y `R_out` ya no se fijan a mano. Los parámetros base son `DELTA = R_out/R_in = 1.1758` (la misma relación que antes) y `GAP_PARTICLES = 10`; `derive_parameters()` calcula $R_{in} = 10\,r_0/(\delta-1) = 2.844$ cm y $R_{out} = 3.344$ cm (antes 0.60 y 0.7055 cm, gap de 2.11 partículas).
+- **Geometría ISO 3219:** todas las longitudes escalan con $R_{in}$ ($L = 3R_i$, $L' = R_i$, $L'' = R_i$, cono de 120°). La celda 7 comprueba las condiciones del anexo A.4 ($\delta \le 1.2$, $L/r_i \ge 3$, $L'/r_i \ge 1$, $90° \le$ ángulo $\le 150°$) y se detiene si alguna falla.
+- **Número de partículas:** de 16 203 (47 capas) a **1 661 719** (219 capas), ×103. La celda 9 imprime los radios, el volumen de fluido y el $N$ estimado.
+- **Lista de Verlet por celdas** (`build_verlet_list_mod_numba`, $O(N)$): idéntica a la anterior, que se conserva como `build_verlet_list_bruteforce_numba`. Nueva prueba T0b que las compara. Con `GAP_PARTICLES = 2.11` el notebook reproduce v4 exactamente.
+- **E7:** el caso `dict(R_out=0.75)` (que daba $\delta = 1.25$, fuera de la norma) cambia a `dict(DELTA=1.2)`.
+- Se borraron las salidas guardadas (eran de la geometría anterior).
+- Costo medido (un núcleo): ~0.9 s por paso, unas 2.5 h por cada 10 000 pasos. Guardar un frame (X y V) ocupa ~80 MB.
 
 ## claude-v4 — 2026-11-26 · Fuerza de Greenspan normalizada (C10)
 Archivo de origen: `3d_rheometer.ipynb` (versión actual).

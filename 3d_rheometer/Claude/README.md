@@ -29,3 +29,5 @@ git restore --source=claude-v1 -- 3d_rheometer/Claude/3d_rheometer.ipynb # recup
 | `claude-v2` | 2026-11-25 | Respaldo: mismo código, salidas borradas |
 | `claude-v3` | 2026-11-26 | Plan de experimentos E0–E7, pruebas T0–T1 y correcciones C1–C9 |
 | `claude-v4` | 2026-11-26 | Fuerza de Greenspan normalizada (C10) |
+| — | 2026-11-27 | Cambios de Iván: prueba de `dz` con factores (1.15, 1.25, 1.35) y corrida de E0 |
+| `claude-v5` | 2026-11-27 | Gap de 10 partículas con geometría ISO 3219 y lista de Verlet por celdas (C11) |

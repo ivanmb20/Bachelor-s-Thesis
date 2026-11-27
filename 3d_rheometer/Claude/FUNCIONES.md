@@ -1,7 +1,7 @@
 # Funciones de `3d_rheometer.ipynb`: qué hace cada una y por qué está construida así
 
 Este documento recorre, celda por celda, la sección **Funciones** del notebook
-`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v4`, ver `CHANGELOG.md`). Para cada función se explica:
+`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v5`, ver `CHANGELOG.md`). Para cada función se explica:
 
 - **Qué hace**: entradas, salidas y en qué parte de la simulación se usa.
 - **Cómo se construye**: la física o la geometría de la que sale cada línea.
@@ -14,10 +14,12 @@ reescribe y el cambio queda anotado en `CHANGELOG.md`.
 
 ## 0. Contexto: notación y parámetros que usan las funciones
 
-| Código | Tesis | Valor (v4) | Significado |
+| Código | Tesis | Valor (v5) | Significado |
 | --- | --- | --- | --- |
-| `R_in` | $R_i$ | 0.60 cm | Radio del rotor (cilindro interno) |
-| `R_out` | $R_o$ | 0.7055 cm | Radio de la copa (cilindro externo) |
+| `DELTA` | $\delta = R_o/R_i$ | 1.1758 | Relación de radios (ISO 3219: $\delta \le 1.2$) |
+| `GAP_PARTICLES` | — | 10 | Separaciones $r_0$ a lo ancho del gap |
+| `R_in` | $R_i$ | $10\,r_0/(\delta-1)$ = 2.844 cm | Radio del rotor (cilindro interno); antes 0.60 cm |
+| `R_out` | $R_o$ | $\delta R_i$ = 3.344 cm | Radio de la copa (cilindro externo); antes 0.7055 cm |
 | `kappa` | $\kappa = R_i/R_o$ | 0.8505 | Cociente de radios |
 | `omega` | $\Omega$ | 0 (en reposo) | Velocidad angular del rotor |
 | `G`, `H`, `p`, `q` | $G, H, p, q$ | 0.3, 0.00075, 3, 5 | Constantes de la ley de Greenspan |
@@ -31,10 +33,25 @@ reescribe y el cambio queda anotado en `CHANGELOG.md`.
 | `damp`, `damp_t` | — | 0.75, 0.75 | Restitución normal y tangencial en las paredes |
 | `alpha` | $\alpha$ | 60° | Semiángulo del cono del rotor (120° de apertura) |
 
-**Geometría vertical** (calculada en `derive_parameters()`): el fondo de la copa está en $z_b = 0$; la punta del
-cono en $z_f = z_0 - R_i\cot\alpha \approx 0.254$ cm; la base del cono (inicio del cilindro) en $z_0 = 0.60$ cm; la
-tapa del rotor en $z_{top} = z_0 + L = 2.40$ cm; y la superficie superior de la capa de partículas en
-$z_{par} = 3.0$ cm.
+**Geometría** (calculada en `derive_parameters()`, C11). Los radios ya no se fijan a mano: se fijan la relación
+$\delta$ y el número de partículas en el gap, y $R_i = $ `GAP_PARTICLES`$\,r_0/(\delta-1)$. Todas las longitudes son
+múltiplos de $R_i$ con las proporciones de ISO 3219 (anexo A): $L = 3R_i$, $L' = R_i$ (del borde inferior del cilindro
+al fondo de la copa), capa sobre la tapa $L'' = R_i$ y cono de 120°. Con $R_i = 2.844$ cm: el fondo de la copa está en
+$z_b = 0$; la punta del cono en $z_f = z_0 - R_i\cot\alpha \approx 1.202$ cm; la base del cono (inicio del cilindro) en
+$z_0 = 2.844$ cm; la tapa del rotor en $z_{top} = z_0 + L = 11.374$ cm; y la superficie de la capa de partículas en
+$z_{par} = 14.218$ cm. La celda 7 comprueba las condiciones de la norma ($\delta \le 1.2$, $L/R_i \ge 3$,
+$L'/R_i \ge 1$, $90° \le$ ángulo del cono $\le 150°$) y detiene el notebook si alguna falla. El eje del rotor
+($r_s = 0.3\,r_i$ en la geometría estándar) no se modela: sobre la tapa el fluido ocupa todo el disco.
+
+**Por qué el número de partículas crece tanto.** En unidades de $r_0$ todo el problema depende solo de $\delta$ y de
+`GAP_PARTICLES`: $R_i/r_0 = $ `GAP_PARTICLES`$/(\delta - 1)$ y el volumen de fluido es proporcional a $R_i^3$, así que
+
+$$N \approx \rho^*\,\frac{V}{R_i^3}\left(\frac{\texttt{GAP\_PARTICLES}}{\delta - 1}\right)^3 .$$
+
+Pasar de 2.11 a 10 partículas en el gap multiplica $N$ por $(10/2.11)^3 \approx 106$: de 16 203 a **1 661 719**
+partículas (219 capas). Con la geometría estándar ($\delta = 1.0847$) serían unos 11 millones; con $\delta = 1.2$, el
+límite de la norma, unos 1.3 millones. Solo ~30 % de las partículas están en el gap del cilindro; el resto está bajo
+el rotor y sobre la tapa.
 
 ### Cómo se encadenan las funciones en un paso de tiempo
 
@@ -72,7 +89,7 @@ flowchart TD
 | --- | --- |
 | 13 | `rotor_depth`: geometría del rotor |
 | 14 | `gen_pp_3d`: red inicial de partículas |
-| 15 | `build_verlet_list_mod_numba`: lista de Verlet compilada |
+| 15 | `build_verlet_list_mod_numba` (por celdas, $O(N)$) y `build_verlet_list_bruteforce_numba` ($O(N^2)$, referencia) |
 | 16 | `build_verlet_list_mod`: lista de Verlet en Python (deprecada, ilustrativa) |
 | 17 | Nota: convención $\vec r_{ij} = \vec r_i - \vec r_j$ y ley de Greenspan |
 | 18 | `_lj_force_scalar_numba`: fuerza de un par (numba) |
@@ -85,7 +102,7 @@ flowchart TD
 | 25 | `apply_boundary_velocity_filter_3D`: velocidad inicial de las partículas pegadas al rotor |
 | 26–27 | `keepInside` y `_add_torque`: condiciones de frontera y torca |
 | 28 | `getInitialVelocities3D`: velocidades iniciales |
-| 29–30 | Prueba T0: geometría del rotor |
+| 29–30 | Prueba T0: geometría del rotor y T0b: lista de Verlet por celdas |
 | 31–32 | Prueba T1: ley de fuerza de Greenspan |
 | 33–34 | `diagnose_force_state`, `run_force_diagnostic`: diagnóstico contra `dt` |
 | 35–36 | Prueba de energía contra la separación entre capas `dz` |
@@ -185,7 +202,7 @@ débil que $r < R_i$ y se cumple sola; debajo de $z_0$ es la del cono la que man
 
 **Qué hace.** Construye la configuración inicial: `n_layers` capas horizontales de partículas que llenan el
 espacio entre la copa y el rotor. Devuelve las posiciones $(N, 3)$, una lista de colores (rojo/azul según la
-paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales $N = 16\,203$ partículas en 47 capas.
+paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales $N = 1\,661\,719$ partículas en 219 capas (en v4: 16 203 en 47).
 
 **Construcción.**
 
@@ -218,8 +235,9 @@ paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales $N =
 - La separación entre filas usa la variable global `r_0` y no el argumento `spacing`; mientras `spacing = r_0`
   da lo mismo, pero si se cambia `spacing` las filas no cambian.
 - Las desigualdades no estrictas ($\le$) dejan pasar puntos que caen justo sobre una pared.
-- El gap tiene solo $(R_o - R_i)/r_0 \approx 2.1$ partículas de ancho. El aviso C8 de la celda 9 lo señala: el
-  perfil $v_\theta(r)$ tendrá muy pocos puntos.
+- En v4 el gap tenía solo $(R_o - R_i)/r_0 \approx 2.1$ partículas de ancho. Desde v5 (C11) tiene 10: sobre un
+  radio de la región cilíndrica hay 10 partículas entre $R_i$ y $R_o$ (verificado con la red real).
+- `gen_pp_3d` es Python puro: con 1.66 millones de partículas tarda unos segundos, que es poco frente a la simulación.
 
 ---
 
@@ -227,7 +245,8 @@ paridad de la fila, solo para graficar) y $N$. Con los parámetros actuales $N =
 
 ### Idea (Allen y Tildesley)
 
-Calcular todas las parejas cuesta $O(N^2)$ por paso: con $N \approx 16\,000$ son $\sim 1.3\times10^8$ pares. Pero
+Calcular todas las parejas cuesta $O(N^2)$ por paso: con $N \approx 16\,000$ son $\sim 1.3\times10^8$ pares, y con
+$N \approx 1.66\times10^6$ (v5) serían $\sim 1.4\times10^{12}$. Pero
 cada partícula solo interactúa con las que están a menos de $r_c$. La lista de Verlet guarda, para cada partícula,
 las vecinas dentro de un radio un poco mayor, $r_l = r_c + r_{skin}$. Mientras ninguna partícula se haya movido
 lo suficiente para que un par de fuera de $r_l$ entre en $r_c$, la lista sigue siendo válida y las fuerzas se
@@ -243,20 +262,43 @@ $$\text{vecinos de } i = \texttt{verlet\_neighbors[point[i] : point[i+1]]}.$$
 
 Es el formato `POINT`/`LIST` del libro (y el formato CSR de matrices dispersas).
 
-### `build_verlet_list_mod_numba(positions, r_cutoff, skin_thickness)` (celda 15)
+### `build_verlet_list_mod_numba(positions, r_cutoff, skin_thickness)` (celda 15, por celdas desde v5)
 
-**Construcción en dos recorridos** (necesario en numba, donde no conviene usar listas de Python que crecen):
+**Problema que resuelve (C11).** La lista de Verlet ahorra calcular fuerzas con todos los pares, pero *construirla*
+revisando todos los pares sigue costando $O(N^2)$. Con 16 000 partículas eran 0.35 s; con 1.66 millones serían horas
+por reconstrucción, y la lista se reconstruye cada ~13 pasos.
 
-1. **Conteo:** se recorren los pares $i < j$ y se cuenta cuántos vecinos tiene cada $i$ con
-   $|\vec r_i - \vec r_j|^2 < r_l^2$ (se compara con el cuadrado para no sacar raíces).
-2. **Punteros:** suma acumulada, `point[i+1] = point[i] + counts[i]`. El total de pares es `point[n-1]`.
-3. **Llenado:** se reserva `verlet_neighbors` con el tamaño exacto y se recorre otra vez, escribiendo cada $j$
-   en la posición `cursor[i]`, que avanza.
+**Idea: celdas enlazadas** (*linked cells*, Allen y Tildesley). Se divide la caja que contiene a las partículas en
+celdas cúbicas de lado $\ge r_l = r_c + r_{skin}$. Si dos partículas están a menos de $r_l$, sus celdas son la misma o
+vecinas (las $3^3 = 27$ celdas que la rodean, incluida ella misma). Basta entonces revisar, para cada $i$, las
+partículas de esas 27 celdas: el costo es $O(N)$.
 
-**Advertencia.** La última partícula no tiene vecinos "por delante", así que el ciclo llega a `n-2` y
-`point[n]` se queda en 0. El total de pares está en `point[n-1]`, no en `point[n]`; todas las funciones del
-notebook lo usan así y los ciclos de fuerzas recorren solo `range(n-1)`. Si alguna vez se recorre hasta `n`,
-`point[n-1]:point[n]` daría un rango vacío, sin error, pero conviene saberlo.
+**Construcción.**
+
+1. **Malla:** con los mínimos y máximos de las coordenadas se calcula el número de celdas por eje,
+   $n_k = \lfloor (\max - \min)/r_l \rfloor + 1$, y la celda de cada partícula.
+2. **Ordenamiento por celdas** (*counting sort*): `cell_start[c]` dice dónde empiezan las partículas de la celda
+   $c$ en `cell_members`. Así las partículas de una celda quedan contiguas, sin listas de Python.
+3. **Conteo:** para cada $i$ se recorren las 27 celdas vecinas y se cuentan los $j > i$ con
+   $|\vec r_i - \vec r_j|^2 < r_l^2$.
+4. **Punteros:** igual que antes, `point[i+1] = point[i] + counts[i]`; el total de pares es `point[n-1]`.
+5. **Llenado:** se recorre otra vez y se escriben los vecinos de cada $i$; al final se **ordenan** por $j$
+   creciente. Con eso el resultado es *idéntico* al de la versión $O(N^2)$, no solo equivalente: mismas fuerzas sumadas
+   en el mismo orden y, por tanto, la misma trayectoria bit a bit.
+
+**Verificación.** La prueba T0b compara la versión por celdas con la de fuerza bruta en 3000 puntos aleatorios.
+Además, con `GAP_PARTICLES = 2.11` (la geometría de v4), 300 pasos de `run_phase` dan exactamente la misma energía
+cinética que v4. Con la red de v5 la construcción tarda ~2 s y una evaluación de fuerzas ~0.25 s.
+
+**Advertencia (igual que antes).** La última partícula no tiene vecinos "por delante", así que `point[n]` se queda en
+0. El total de pares está en `point[n-1]`, no en `point[n]`; todas las funciones del notebook lo usan así y los
+ciclos de fuerzas recorren solo `range(n-1)`.
+
+### `build_verlet_list_bruteforce_numba(...)` (celda 15)
+
+Es la versión anterior, $O(N^2)$, en dos recorridos compilados: cuenta los pares $i < j$ dentro de $r_l$, calcula
+los punteros con una suma acumulada y llena `verlet_neighbors` con un cursor por partícula. Ya no se usa en la
+simulación; se conserva como referencia para la prueba T0b y porque es la forma más directa de entender la técnica.
 
 ### `build_verlet_list_mod(...)` (celda 16, deprecada)
 
@@ -531,6 +573,9 @@ hay dirección preferida.
 Cuatro puntos con respuesta conocida: el centro del cono y el del cilindro (dentro), uno a 0.01 cm de la pared
 lateral y otro 0.01 cm sobre la tapa (fuera). Si `rotor_depth` los clasifica mal, ninguna reflexión en el rotor es
 confiable. Criterio: el `assert` pasa.
+
+**T0b (C11):** genera 3000 puntos aleatorios en una caja del tamaño del reómetro y comprueba que la lista de Verlet
+por celdas es idéntica (mismos vecinos, mismo orden, mismos punteros) a la de fuerza bruta.
 
 ## Celdas 31–32 · Prueba T1: ley de fuerza de Greenspan
 
