@@ -9,7 +9,15 @@ git diff claude-v5 claude-v6 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 ```
 
-Las claves C1–C12 son las correcciones listadas en la primera celda del notebook.
+Las claves C1–C13 son las correcciones listadas en la primera celda del notebook.
+
+## claude-v7 — 2026-11-28 · Gráficas para la celda periódica (C13)
+Base: el notebook de Iván del 28 nov, 00:49 (claude-v6 con `totalSteps = 150000`, `ROT_STEPS = 150_000` y la corrida de E2).
+
+- **Perfiles radiales** (`radial_profiles`, `plot_radial_profiles`): densidad reducida $\rho^* = n r_0^3$, temperatura reducida $T^*$ de la velocidad peculiar y $v_\theta/(\Omega R_{in})$ en 10 bins del gap, promediados en la segunda mitad de la corrida. E0 guarda `perfil_radial_omega0.png` (E0 ahora guarda frames) y E2 `perfil_radial_rotacion.png`. Muestran las capas de pared y el deslizamiento.
+- **Simulación larga en la celda:** `plot_step` usa `plot_cell_views` (vista superior del sector y corte $r$–$z$ con las partículas coloreadas por $v_\theta$) y `plot_3d_interactive_cell` (nube 3D) cuando `GEOMETRY_MODE = "celda_gap"`. Antes dibujaba el reómetro completo y ninguna partícula.
+- `ROT_STEPS` y `VISC_STEPS` = 150 000: varias veces el tiempo de difusión de momento a través del gap.
+- Se borraron las salidas guardadas.
 
 ## claude-v6 — 2026-11-27 · Celda periódica del gap con la geometría Z3-DIN (C12)
 Base: claude-v5. Propuesta explicada en `PROPUESTA_CELDA_PERIODICA.md`.

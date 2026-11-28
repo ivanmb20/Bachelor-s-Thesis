@@ -1,7 +1,7 @@
 # Funciones de `3d_rheometer.ipynb`: qué hace cada una y por qué está construida así
 
 Este documento recorre, celda por celda, la sección **Funciones** del notebook
-`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v6`, ver `CHANGELOG.md`). Para cada función se explica:
+`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v7`, ver `CHANGELOG.md`; C13 solo agrega gráficas, descritas en el CHANGELOG). Para cada función se explica:
 
 - **Qué hace**: entradas, salidas y en qué parte de la simulación se usa.
 - **Cómo se construye**: la física o la geometría de la que sale cada línea.

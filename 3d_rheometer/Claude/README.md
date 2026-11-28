@@ -33,3 +33,5 @@ git restore --source=claude-v1 -- 3d_rheometer/Claude/3d_rheometer.ipynb # recup
 | — | 2026-11-27 | Cambios de Iván: prueba de `dz` con factores (1.15, 1.25, 1.35) y corrida de E0 |
 | `claude-v5` | 2026-11-27 | Gap de 10 partículas con geometría ISO 3219 y lista de Verlet por celdas (C11) |
 | `claude-v6` | 2026-11-27 | Celda periódica del gap con geometría Z3-DIN, 3 296 partículas (C12) |
+| — | 2026-11-28 | Cambios de Iván: E2 de 150 000 pasos y `totalSteps = 150000` |
+| `claude-v7` | 2026-11-28 | Perfiles radiales de $\rho^*$, $T^*$ y $v_\theta$; vistas de la celda en la simulación larga (C13) |
