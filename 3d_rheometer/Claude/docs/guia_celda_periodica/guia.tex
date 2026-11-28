@@ -1,0 +1,677 @@
+\documentclass[11pt]{article}
+\usepackage{babel}
+\babelprovide[import,main]{spanish}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage[letterpaper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,enumitem,caption}
+\usepackage[most]{tcolorbox}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\input{numeros.tex}
+
+% Recuadro para explicar cómo convive cada ecuación con la perspectiva de Greenspan
+\newtcolorbox{greenspan}{colback=green!4!white,colframe=green!35!black,boxrule=0.4pt,arc=2pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\bfseries\small,title=En la perspectiva discreta de Greenspan}
+\newtcolorbox{origen}{colback=blue!3!white,colframe=blue!40!black,boxrule=0.4pt,arc=2pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\bfseries\small,title=De dónde viene}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{Del reómetro completo a la celda periódica del gap}\\[0.4em]
+\large Guía para entender los cambios del modelo y justificar\\ mediciones válidas de la viscosidad con dinámica de partículas de Greenspan}
+\author{Tesis de licenciatura de Iván --- notebook \code{3d\_rheometer/Claude/3d\_rheometer.ipynb}}
+\date{Versiones del código: \code{claude-v4} $\rightarrow$ \code{claude-v7}\\ 28 de noviembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent El modelo con el que se presentó el avance de tesis simulaba el reómetro de cilindros coaxiales completo con
+$N = 16\,203$ partículas, pero en el gap entre el rotor y la copa cabían solo 2.1 partículas. Con ese ancho no hay
+perfil de velocidad que medir ni un fluido continuo del que extraer una viscosidad. Este documento explica, paso a
+paso y con cada ecuación justificada, (i) qué mide un reómetro y qué supone la norma ISO~3219, (ii) por qué hacen
+falta al menos diez partículas a lo ancho del gap, (iii) por qué cambiar los parámetros del potencial de Greenspan
+no reduce el número de partículas necesario y (iv) por qué una \emph{celda periódica del gap}, con la geometría del
+Z3-DIN y unas 3\,300 partículas, conserva lo necesario para medir la viscosidad. Al final se muestran las
+verificaciones del código y los primeros resultados, incluido el problema abierto del deslizamiento en las paredes.
+\end{abstract}
+
+\begin{table}[h]
+\centering
+\caption{Resumen del cambio de perspectiva.}
+\label{tab:resumen}
+\small
+\begin{tabular}{p{4.6cm}p{4.2cm}p{5.6cm}}
+\toprule
+ & Modelo del avance (\code{v4}) & Celda periódica (\code{v6}, \code{v7}) \\
+\midrule
+Dominio simulado & reómetro completo, 360° & trozo del gap: $\Delta\theta = 9.67^\circ$, altura $H_z$ \\
+Relación de radios $\delta = R_o/R_i$ & 1.1758 & 1.0844 (Z3-DIN) \\
+$R_i$, $R_o$ & 0.60 cm, 0.7055 cm & 5.924 cm, 6.424 cm \\
+Partículas a lo ancho del gap & 2.1 & 10 \\
+Partículas totales $N$ & 16\,203 & 3\,296 \\
+Potencial ($G$, $H$, $p$, $q$) & 0.3, 0.00075, 3, 5 & sin cambio \\
+Paso de tiempo $h$ & $10^{-4}$ s & sin cambio \\
+Fronteras & paredes reflejantes & paredes reflejantes en $R_i$ y $R_o$; periódicas en $\theta$ y $z$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{El punto de partida: el modelo discreto de Greenspan}
+%=====================================================================
+
+En la dinámica de partículas de Greenspan, el fluido se representa con $N$ partículas que obedecen las leyes de
+Newton e interactúan con una fuerza de corto alcance. Las partículas \emph{no son moléculas}: son porciones de
+fluido. Lo que se pide al modelo es que, al promediar sobre muchas partículas, reproduzca el comportamiento
+macroscópico del fluido (perfil de velocidad, esfuerzos, viscosidad). Todo lo que sigue se apoya en esta idea.
+
+\subsection{Ecuación de movimiento}
+
+\begin{equation}
+m\,\frac{d^2\vec r_i}{dt^2} = \sum_{j\neq i} \vec F_{ij} + m\,\vec g, \qquad i = 1,\dots,N.
+\label{eq:newton}
+\end{equation}
+
+\begin{origen}
+Es la segunda ley de Newton para cada partícula: $\vec r_i$ es su posición, $m$ su masa, $\vec F_{ij}$ la fuerza que
+la partícula $j$ ejerce sobre la $i$ y $\vec g$ la gravedad (cero en las pruebas de viscosidad).
+\end{origen}
+\begin{greenspan}
+Es la ecuación fundamental del modelo: no hay ecuación de Navier-Stokes en el código. Todo comportamiento de
+fluido (viscosidad incluida) debe \emph{emerger} de resolver \eqref{eq:newton} para todas las partículas.
+\end{greenspan}
+
+\subsection{Ley de fuerza}
+
+\begin{equation}
+\vec F_{ij} = \left(-\frac{G}{r_{ij}^{\,p}} + \frac{H}{r_{ij}^{\,q}}\right)\frac{\vec r_i - \vec r_j}{r_{ij}},
+\qquad r_{ij} = |\vec r_i - \vec r_j| < r_c,
+\label{eq:fuerza}
+\end{equation}
+con $G = 0.3$, $H = 0.00075$, $p = 3$, $q = 5$ y $\vec F_{ij} = 0$ para $r_{ij} \ge r_c$.
+
+\begin{origen}
+Es la ley de Greenspan: un término atractivo $-G/r^p$ y uno repulsivo $H/r^q$ con $q > p$, de modo que a corta
+distancia domina la repulsión. El vector $(\vec r_i - \vec r_j)/r_{ij}$ es unitario y apunta de $j$ hacia $i$; así la
+magnitud de la fuerza es exactamente $|-G/r^p + H/r^q|$ (corrección C10 del código). Cumple la tercera ley de Newton:
+$\vec F_{ji} = -\vec F_{ij}$.
+\end{origen}
+
+La distancia a la que la fuerza se anula es la \emph{distancia de equilibrio}:
+\begin{equation}
+\frac{G}{r_0^{\,p}} = \frac{H}{r_0^{\,q}} \quad\Longrightarrow\quad r_0 = \left(\frac{H}{G}\right)^{1/(q-p)} = 0.05\ \text{cm}.
+\label{eq:r0}
+\end{equation}
+
+Como la fuerza es central y depende solo de $r$, es conservativa y deriva de un potencial,
+$F(r) = -\,dU/dr$:
+\begin{equation}
+U(r) = -\frac{G}{(p-1)\,r^{p-1}} + \frac{H}{(q-1)\,r^{q-1}}.
+\label{eq:potencial}
+\end{equation}
+\begin{origen}
+Se integra \eqref{eq:fuerza} término a término: $-\int(-G r^{-p})\,dr = -G r^{1-p}/(p-1)$ y lo mismo con $q$.
+Requiere $p, q > 1$.
+\end{origen}
+
+La escala de energía del modelo es la profundidad del pozo, medida desde el corte $r_c = 1.36\,r_0$:
+\begin{equation}
+\varepsilon = U(r_c) - U(r_0) = \EPS .
+\label{eq:eps}
+\end{equation}
+\begin{greenspan}
+$r_0$ y $\varepsilon$ son las \emph{unidades naturales} del modelo: $r_0$ es la separación típica entre partículas
+y $\varepsilon$ la energía necesaria para separar un par. De ellas sale también una escala de tiempo,
+$t_0 = r_0\sqrt{m/\varepsilon} = \TCERO$~s. Las secciones~\ref{sec:escala} y~\ref{sec:celda} muestran que todo el
+problema se puede escribir en estas unidades.
+\end{greenspan}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/f1_greenspan.pdf}
+\caption{Ley de fuerza de Greenspan \eqref{eq:fuerza} y su potencial \eqref{eq:potencial}, desplazado para valer
+cero en $r_c$. Para $r < r_0$ la fuerza es repulsiva y para $r_0 < r < r_c$ atractiva. La profundidad
+$\varepsilon$ \eqref{eq:eps} es la energía de enlace de un par.}
+\label{fig:greenspan}
+\end{figure}
+
+\subsection{Integración en el tiempo: Leap-Frog}
+
+\begin{align}
+\vec v_i^{\,n+1/2} &= \vec v_i^{\,n} + \tfrac{h}{2}\,\vec a_i^{\,n}, &
+\vec r_i^{\,n+1} &= \vec r_i^{\,n} + h\,\vec v_i^{\,n+1/2}, &
+\vec v_i^{\,n+1} &= \vec v_i^{\,n+1/2} + \tfrac{h}{2}\,\vec a_i^{\,n+1},
+\label{eq:leapfrog}
+\end{align}
+con $\vec a_i = \frac{1}{m}\sum_j \vec F_{ij} + \vec g$ y $h = 10^{-4}$ s.
+
+\begin{origen}
+Es el método Leap-Frog que usa Greenspan, escrito en la forma ``medio paso de velocidad, paso de posición, medio paso
+de velocidad''. Es de segundo orden, reversible en el tiempo y conserva muy bien la energía en sistemas
+conservativos. Un par de partículas cerca de $r_0$ oscila con periodo $\approx 0.0143$ s, es decir, unos 143 pasos:
+$h$ resuelve bien esa oscilación.
+\end{origen}
+
+\subsection{El modelo del avance (\code{v4})}
+
+La geometría del avance era un reómetro de cilindros coaxiales completo con rotor de fondo cónico (120°),
+proporciones de ISO 3219 y radios $R_i = 0.60$ cm y $R_o = 0.7055$ cm. Las partículas se colocaban en una red
+inicial con separación $r_0$ en el plano y $1.3\,r_0$ entre capas. El resultado:
+\begin{equation}
+\frac{R_o - R_i}{r_0} = \frac{0.1055}{0.05} = 2.1 \quad\text{partículas a lo ancho del gap,}\qquad N = 16\,203.
+\end{equation}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{fig/f2_modelo_v4.pdf}
+\caption{Red inicial del modelo \code{v4} (rebanada $|y| < r_0/2$). En rojo, el rotor; en negro, la copa. A la
+derecha, acercamiento al gap del recuadro verde: entre la pared del rotor y la de la copa caben dos o tres
+columnas de partículas.}
+\label{fig:v4}
+\end{figure}
+
+%=====================================================================
+\section{Qué mide un reómetro y qué supone la norma}
+\label{sec:reometro}
+%=====================================================================
+
+Para saber qué necesita el modelo discreto hay que ver primero cómo se obtiene la viscosidad en un reómetro real.
+Todas las fórmulas de esta sección son del \emph{continuo}; la pregunta de fondo es cómo se calculan con partículas.
+
+\subsection{El perfil de Couette}
+
+\begin{equation}
+v_\theta(r) = \Omega R_i\,\frac{R_o/r - r/R_o}{R_o/R_i - R_i/R_o}.
+\label{eq:couette}
+\end{equation}
+
+\begin{origen}
+En un fluido newtoniano incompresible, entre un cilindro interior que gira con velocidad angular $\Omega$ y uno
+exterior fijo, en régimen laminar y estacionario, la velocidad solo tiene componente $\theta$ y solo depende de $r$.
+La componente $\theta$ de Navier-Stokes se reduce a
+$\frac{d}{dr}\!\left[\frac{1}{r}\frac{d}{dr}(r\,v_\theta)\right] = 0$, cuya solución general es
+$v_\theta = A r + B/r$. Con las condiciones de no deslizamiento $v_\theta(R_i) = \Omega R_i$ y $v_\theta(R_o) = 0$:
+$A = -\Omega R_i^2/(R_o^2 - R_i^2)$ y $B = \Omega R_i^2 R_o^2/(R_o^2 - R_i^2)$, que es \eqref{eq:couette}.
+\end{origen}
+
+Dos consecuencias se usan más adelante: el flujo \textbf{no depende de $\theta$ ni de $z$} (lejos del fondo), y
+el perfil es casi lineal cuando $\delta = R_o/R_i$ es cercano a 1.
+
+\subsection{Tasa de corte, esfuerzo y torca}
+
+\begin{equation}
+\dot\gamma(r) = -\,r\,\frac{d}{dr}\!\left(\frac{v_\theta}{r}\right) = \frac{2B}{r^2}
+ = \frac{2\,\Omega\,R_i^2 R_o^2}{(R_o^2 - R_i^2)\,r^2},
+\qquad
+\dot\gamma_i \equiv \dot\gamma(R_i) = \frac{2\Omega}{1 - \kappa^2},\quad \kappa = \frac{R_i}{R_o}.
+\label{eq:gamma}
+\end{equation}
+\begin{origen}
+La tasa de corte en coordenadas cilíndricas es $r\,d(v_\theta/r)/dr$; el término $v_\theta/r$ resta la rotación
+rígida, que no deforma al fluido. Con $v_\theta/r = A + B/r^2$ resulta $-2B/r^2$ (el signo menos solo hace positiva
+la tasa).
+\end{origen}
+
+\begin{equation}
+\tau(r) = \frac{M}{2\pi L\, r^2}.
+\label{eq:tau}
+\end{equation}
+\begin{origen}
+Balance de momento angular en una capa cilíndrica de fluido entre $R_i$ y $r$: en estado estacionario no acumula
+momento angular, así que la torca que el rotor le aplica por dentro, $M$, la transmite por fuera:
+$M = \tau(r)\cdot(2\pi r L)\cdot r$. $L$ es la altura del cilindro.
+\end{origen}
+
+Si el fluido es newtoniano, $\tau = \mu\,\dot\gamma$ en cada $r$. Igualando \eqref{eq:tau} con
+$\mu\cdot$\eqref{eq:gamma}, la $r$ se cancela y queda la fórmula de Margules:
+\begin{equation}
+\mu = \frac{M\,(R_o^2 - R_i^2)}{4\pi L\,\Omega\,R_i^2 R_o^2}.
+\label{eq:margules}
+\end{equation}
+
+\subsection{Lo que dice ISO 3219}
+
+La norma calcula valores \emph{representativos} a partir de la torca medida (anexo~A, ecuaciones A.1--A.3):
+\begin{equation}
+\tau_{rep} = \frac{1+\delta^2}{2\delta^2}\,\frac{M}{2\pi L\,R_i^2\,C_L},
+\qquad
+\dot\gamma_{rep} = \Omega\,\frac{1+\delta^2}{\delta^2 - 1},
+\qquad
+\eta = \frac{\tau_{rep}}{\dot\gamma_{rep}}.
+\label{eq:iso}
+\end{equation}
+\begin{origen}
+$\tau_{rep}$ es el promedio de \eqref{eq:tau} en $R_i$ y $R_o$, y $\dot\gamma_{rep}$ la tasa de corte en el radio
+donde ese promedio ocurre. El factor $C_L$ (1.10 en el Z3-DIN) corrige la torca extra que hacen el fondo cónico y la
+tapa. La norma limita el gap a $\delta \le 1.2$ (nota~7) porque así $\eta$ difiere menos de 3.5\,\% de la viscosidad
+verdadera, y fija las proporciones de la geometría estándar (A.3): $\delta = 1.0847$, $L/r_i = 3$, $L'/r_i = 1$,
+$L''/r_i = 1$, $r_s/r_i = 0.3$, cono de 120°.
+\end{origen}
+
+\subsection{Cómo se calculan estas cantidades con partículas}
+
+Ninguna de las cantidades anteriores existe para una partícula individual. En el código se obtienen como promedios:
+
+\begin{equation}
+\bar v_\theta(r_b) = \frac{1}{N_b}\sum_{i \in b} \frac{x_i\,v_{y,i} - y_i\,v_{x,i}}{r_i},
+\qquad
+M = \frac{1}{\Delta t}\sum_{\text{choques con el rotor}} m\,\big(x\,\Delta v_y - y\,\Delta v_x\big).
+\label{eq:discreto}
+\end{equation}
+
+\begin{greenspan}
+El perfil $\bar v_\theta$ es el promedio de la velocidad tangencial de las $N_b$ partículas que caen en el bin radial
+$b$ (y en muchos instantes). La torca $M$ es el momento angular $L_z = m(x v_y - y v_x)$ que la pared del rotor le
+entrega a las partículas en cada choque, dividido entre el tiempo: es el teorema $dL_z/dt = M$ aplicado a los impulsos
+de la pared. La \emph{transición discreto $\rightarrow$ continuo} ocurre en estos promedios, y solo es válida si cada
+bin tiene muchas partículas y si hay varios bins a lo ancho del gap. Esa es la condición que el modelo \code{v4} no
+cumplía.
+\end{greenspan}
+
+%=====================================================================
+\section{Por qué 2 partículas en el gap no bastan}
+\label{sec:ngap}
+%=====================================================================
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{No hay perfil.} Con 2.1 separaciones $r_0$ en el gap, a lo más hay dos o tres bins de una
+  columna de partículas cada uno. No se puede comparar con \eqref{eq:couette} ni calcular
+  $\dot\gamma = -r\,d(v_\theta/r)/dr$ por diferencias finitas.
+\item \textbf{Todo el fluido es ``capa de pared''.} Junto a una pared, las partículas se ordenan en capas de
+  espesor $\sim r_0$ y la densidad oscila (figura~\ref{fig:radial}). En canales estrechos, la viscosidad de un
+  fluido de partículas deja de describirse con una relación constitutiva local y lineal, y el comportamiento de
+  Navier-Stokes se recupera al ensanchar el canal \cite{travis}. Experimentalmente, la hidrodinámica continua vale
+  para confinamientos mayores que unos diez diámetros moleculares \cite{bocquet}.
+\item \textbf{La norma supone un continuo en el gap.} Las ecuaciones \eqref{eq:couette}--\eqref{eq:iso} vienen de
+  Navier-Stokes; aplicarlas a dos capas de partículas no tiene fundamento.
+\item \textbf{La prueba de equilibrio lo confirma} (figura~\ref{fig:e0v4}). Con el modelo \code{v4} y $\Omega = 0$:
+  la red inicial libera energía y se calienta a $T^* \approx 0.77$; con paredes inelásticas (\code{damp = 0.75}) el
+  sistema se enfría sin llegar a equilibrio, y \textbf{el gap queda a $T^* \approx 0.08$} mientras el resto está a
+  0.5: el gap, atrapado entre dos paredes que le quitan energía, se comporta como sólido. Además, la densidad inicial
+  es demasiado baja para el líquido y aparecen huecos (franjas con $\rho^* \approx 0.03$--$0.16$ junto a la base
+  del rotor).
+\end{enumerate}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/f3_e0_v4.pdf}
+\caption{Prueba de equilibrio E0 con el modelo \code{v4} ($\Omega = 0$, 10\,000 pasos). Izquierda: temperatura
+reducida $T^* = 2K/(3N\varepsilon)$. Derecha: densidad reducida $\rho^* = n\,r_0^3$ por franja de altura al final;
+la línea punteada es la red inicial ($\rho^* = 0.77$). Los huecos en $z \approx 0.5$--$1$ cm están en la zona del gap.}
+\label{fig:e0v4}
+\end{figure}
+
+La temperatura reducida que aparece en la figura viene de la equipartición:
+\begin{equation}
+\Big\langle \tfrac12\, m\,|\vec v_i - \vec u(\vec r_i)|^2 \Big\rangle = \tfrac32\,k_B T
+\quad\Longrightarrow\quad
+T^* = \frac{k_B T}{\varepsilon} = \frac{m\,\langle |\vec v - \vec u|^2\rangle}{3\,\varepsilon}.
+\label{eq:Tstar}
+\end{equation}
+\begin{greenspan}
+En el modelo no hay termómetro: la temperatura se \emph{define} con la energía cinética de las partículas medida
+respecto al flujo medio $\vec u$ (la rotación ordenada no es calor). Dividirla entre $\varepsilon$ dice si las
+partículas pueden escapar de su pozo: $T^* \ll 1$ es un sólido, $T^* \sim 1$ un líquido. Por eso la viscosidad solo
+tiene sentido en el intervalo de $T^*$ en que el modelo es líquido.
+\end{greenspan}
+
+%=====================================================================
+\section{Por qué el potencial no reduce el número de partículas}
+\label{sec:escala}
+%=====================================================================
+
+Al pedir 10 partículas en el gap con la geometría de ISO 3219, el número de partículas sube a millones. La pregunta
+natural es si cambiar $G$, $H$, $r_0$, $r_{Min}$ o $dz$ lo evita. La respuesta es no, y se ve en cinco pasos.
+
+\paragraph{Paso 1. La norma fija las proporciones.} Con $\delta = R_o/R_i$, todas las longitudes del reómetro son
+múltiplos de $R_i$: $L = 3R_i$, $L' = R_i$, $L'' = R_i$ y cono de 120° (ISO 3219, A.3). El Z3-DIN cumple la
+geometría estándar: $r_i = 12.5$ mm, $r_e = 13.555$ mm, $\delta = 1.0844$, $L = 37.5$ mm.
+
+\paragraph{Paso 2. La resolución fija el tamaño en unidades de $r_0$.}
+\begin{equation}
+R_o - R_i = (\delta - 1)\,R_i = n_{gap}\,r_0 \quad\Longrightarrow\quad \frac{R_i}{r_0} = \frac{n_{gap}}{\delta - 1}.
+\label{eq:Ri}
+\end{equation}
+Con el Z3-DIN y $n_{gap} = 10$: $R_i/r_0 = 10/0.0844 = 118.5$.
+
+\paragraph{Paso 3. El volumen de fluido es proporcional a $R_i^3$.}
+\begin{equation}
+V = \underbrace{\pi(\delta R_i)^2\cdot 5R_i}_{\text{copa}} - \underbrace{\pi R_i^2\cdot 3R_i}_{\text{cilindro}}
+- \underbrace{\tfrac13\pi R_i^2\cdot \tfrac{R_i}{\sqrt3}}_{\text{cono de 120°}}
+= c\,R_i^3,\qquad c = \pi\left(5\delta^2 - 3 - \tfrac{1}{3\sqrt3}\right).
+\label{eq:V}
+\end{equation}
+\begin{origen}
+La copa mide $L' + L + L'' = 5R_i$ de alto; el cono tiene radio $R_i$ y altura $R_i\cot 60^\circ = R_i/\sqrt3$. Con
+$\delta = 1.0844$, $c = 8.44$. Comprobación: restando el eje sumergido de la geometría estándar
+($\pi(0.3)^2 R_i^3 = 0.28\,R_i^3$) queda $8.16\,R_i^3$; ISO 3219 da $V = 8.17\,r_i^3$ (ec.~A.4).
+\end{origen}
+
+\paragraph{Paso 4. La densidad de la red.} Una partícula por cada caja $dx\cdot dy\cdot dz$, con $dx = dy = r_0$ y
+$dz = \code{DZ\_FACTOR}\cdot r_0$:
+\begin{equation}
+n = \frac{1}{dx\,dy\,dz}, \qquad \rho^* = n\,r_0^3 = \frac{1}{\code{DZ\_FACTOR}} = 0.77.
+\label{eq:rho}
+\end{equation}
+
+\paragraph{Paso 5. El número de partículas.}
+\begin{equation}
+N = n\,V = \frac{\rho^*}{r_0^3}\,c\,R_i^3 = \rho^*\,c\left(\frac{R_i}{r_0}\right)^3
+ = \rho^*\,c\left(\frac{n_{gap}}{\delta - 1}\right)^3.
+\label{eq:N}
+\end{equation}
+El $r_0^3$ de la densidad se cancela con el escondido en $R_i^3$: \textbf{en \eqref{eq:N} no aparecen $G$, $H$ ni
+$r_0$}. Con el Z3-DIN: $N = 0.77\times8.44\times118.5^3 \approx 1.1\times10^7$. Para la geometría de \code{v5}
+($\delta = 1.1758$), la misma fórmula da $1.65\times10^6$, igual que la red real (1\,661\,719).
+
+\begin{table}[h]
+\centering
+\caption{Efecto de cada parámetro sobre $N$.}
+\begin{tabular}{p{3.2cm}p{11cm}}
+\toprule
+Parámetro & Efecto \\
+\midrule
+$G$, $H$ & Solo fijan $r_0 = (H/G)^{1/(q-p)}$, la unidad de longitud. Un $r_0$ menor encoge el reómetro en cm, pero
+no cambia $R_i/r_0$ \eqref{eq:Ri}: $N$ no cambia. \\
+$r_{Min}$, $r_c$, $r_{skin}$ & Son múltiplos de $r_0$ y no aparecen en \eqref{eq:N}: afectan las fuerzas y la lista
+de vecinos, no el conteo. \\
+$dz$ & Cambia solo $\rho^*$ \eqref{eq:rho}. Aumentarlo reduce $N$, pero la figura~\ref{fig:e0v4} muestra que con
+$\rho^* = 0.77$ el fluido ya forma huecos: hay que \emph{reducirlo}. \\
+$n_{gap}$, $\delta$ & Son los únicos que cambian $N$, y los fijan la validez física (sección~\ref{sec:ngap}) y el
+Z3-DIN. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{greenspan}
+Esto es la ley de estados correspondientes aplicada al modelo de Greenspan. Si en \eqref{eq:newton} se escribe
+$\vec r = r_0\,\tilde{\vec r}$ y $t = t_0\,\tilde t$, con $t_0 = r_0\sqrt{m/\varepsilon}$, la fuerza
+\eqref{eq:fuerza} se vuelve $(\varepsilon/r_0)\,\tilde{\vec f}(\tilde{\vec r})$ con $\tilde{\vec f}$ dependiente solo
+de $p$, $q$ y los cocientes $r_c/r_0$, $r_{Min}/r_0$, y la ecuación queda
+\[
+\frac{d^2\tilde{\vec r}_i}{d\tilde t^{\,2}} = \sum_j \tilde{\vec f}(\tilde{\vec r}_i - \tilde{\vec r}_j).
+\]
+No queda ningún parámetro con unidades: $G$ y $H$ solo fijan en qué unidades se mide. La física (y el número de
+partículas) depende de cantidades adimensionales: $\delta$, $n_{gap}$, $\rho^*$, $T^*$ y $\dot\gamma^* =
+\dot\gamma\,t_0$. Por eso las dos redes de la figura~\ref{fig:escala} son el mismo sistema.
+\end{greenspan}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{fig/f4_N_ngap.pdf}
+\caption{Número de partículas \eqref{eq:N} contra las partículas a lo ancho del gap, para el reómetro completo con
+tres valores de $\delta$ y para la celda periódica \eqref{eq:Ncelda}. Los puntos son las versiones del código. La
+línea roja marca el orden de magnitud a partir del cual el cálculo se parece más a dinámica molecular que a dinámica
+de partículas.}
+\label{fig:N}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/f5_escala.pdf}
+\caption{El mismo gap con 10 partículas para dos valores de $r_0$ (es decir, de $H/G$). Cambia la escala en
+centímetros, no la imagen: $R_i/r_0 = 118.5$ en ambos casos.}
+\label{fig:escala}
+\end{figure}
+
+%=====================================================================
+\section{La celda periódica del gap}
+\label{sec:celda}
+%=====================================================================
+
+\subsection{Justificación física}
+
+La solución \eqref{eq:couette} no depende de $\theta$ ni de $z$. En ese flujo, un trozo del gap es idéntico a
+cualquier otro trozo: basta simular uno y \emph{repetirlo} mediante fronteras periódicas. Las fronteras periódicas
+son el método estándar para simular un sistema grande con pocas partículas \cite{allen}; aquí se usan en dos
+direcciones (figura~\ref{fig:esquema}):
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{En $\theta$ (rotación).} La celda es el sector $0 \le \theta < \Delta\theta$. Una partícula que sale
+  por una cara entra por la otra, con su posición y su velocidad \emph{giradas} $\mp\Delta\theta$ alrededor del eje:
+  \begin{equation}
+  \begin{pmatrix} x' \\ y' \end{pmatrix} = R(\pm\Delta\theta)\begin{pmatrix} x \\ y \end{pmatrix},\qquad
+  R(\phi) = \begin{pmatrix} \cos\phi & -\sin\phi \\ \sin\phi & \cos\phi \end{pmatrix},
+  \label{eq:giro}
+  \end{equation}
+  y lo mismo para $(v_x, v_y)$. No es una traslación: es la simetría del problema.
+\item \textbf{En $z$ (traslación).} $z' = z \bmod H_z$, como en las condiciones periódicas usuales.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/f6_esquema_celda.pdf}
+\caption{La celda periódica (sin escala; el ángulo real es $\Delta\theta = 9.67^\circ$). Izquierda: el sector simulado y
+su frontera periódica en $\theta$. Derecha: la celda abarca una franja de la parte cilíndrica del gap; el fondo, el
+cono y la tapa quedan fuera.}
+\label{fig:esquema}
+\end{figure}
+
+\subsection{Imagen mínima y tercera ley de Newton}
+
+Una partícula junto a una cara interactúa con las del otro lado. Para cada par se usa la imagen de $j$ más cercana a
+$i$:
+\begin{equation}
+\vec d_{ij} = \vec r_i - R(k\,\Delta\theta)\,\vec r_j,\qquad
+k = \arg\min_{k\in\{0,\pm1\}} |\vec d_{ij}|,\qquad
+d_z \leftarrow d_z - H_z\,\mathrm{round}(d_z/H_z),
+\label{eq:imagen}
+\end{equation}
+y la fuerza $\vec F_{ij}$ de \eqref{eq:fuerza} se calcula con $\vec d_{ij}$. Sobre $j$ actúa la fuerza contraria,
+pero expresada en su propio marco:
+\begin{equation}
+\vec F_{ji} = -\,R(-k\,\Delta\theta)\,\vec F_{ij}.
+\label{eq:tercera}
+\end{equation}
+\begin{greenspan}
+Las partículas siguen obedeciendo \eqref{eq:newton} y \eqref{eq:fuerza} sin cambio: lo único nuevo es \emph{con
+quién} interactúa cada una. Como el giro conserva distancias y la torca alrededor de $z$, el momento angular total
+$L_z$ se conserva igual que en el reómetro completo. Para que una partícula no interactúe con su propia imagen, el
+arco y la altura deben ser al menos $2(r_c + r_{skin}) = 3.7\,r_0$; se usan $20\,r_0$ y $16\,dz$.
+\end{greenspan}
+
+\subsection{Tamaño de la celda}
+
+\begin{equation}
+N_{celda} = \rho^*\,\frac{\tfrac12\Delta\theta\,(R_o^2 - R_i^2)\,H_z}{r_0^3}
+= A\cdot n_{gap}\cdot n_z\cdot\frac{1+\delta}{2},
+\qquad \Delta\theta = \frac{A\,r_0}{R_i},\quad H_z = n_z\,dz.
+\label{eq:Ncelda}
+\end{equation}
+\begin{origen}
+El volumen de un trozo de anillo es $\tfrac12\Delta\theta(R_o^2 - R_i^2)H_z$. Se sustituye
+$R_o^2 - R_i^2 = (\delta^2 - 1)R_i^2$, se usa $(\delta^2-1)/(\delta-1) = \delta+1$ y $\rho^*\,dz = r_0$. Queda:
+partículas a lo largo del arco ($A = 20$) $\times$ a lo ancho del gap ($n_{gap} = 10$) $\times$ capas ($n_z = 16$),
+con $(1+\delta)/2$ porque el arco es más largo en $R_o$ que en $R_i$. Resultado: 3\,335; la red real tiene 3\,296
+porque se quitan 32 partículas encimadas en la cara $\theta$ (la red cartesiana no coincide consigo misma al girarla).
+\end{origen}
+
+\subsection{De la celda al reómetro}
+
+La celda mide la torca de un sector de altura $H_z$. La del anillo completo de esa altura es
+\begin{equation}
+M_{anillo} = \frac{2\pi}{\Delta\theta}\,M_{sector},
+\label{eq:Mescala}
+\end{equation}
+y en \eqref{eq:tau}--\eqref{eq:iso} se usa $L = H_z$. Con eso las fórmulas de Margules y de ISO 3219 se aplican
+sin cambio, con $C_L = 1$: la celda no tiene extremos.
+
+\subsection{Velocidad del rotor por tasa de corte reducida}
+
+Por la ley de estados correspondientes, lo que hay que fijar es la tasa de corte adimensional
+$\dot\gamma^* = \dot\gamma_i\,t_0$. De \eqref{eq:gamma}:
+\begin{equation}
+\Omega = \frac{\dot\gamma^*}{t_0}\,\frac{1-\kappa^2}{2}.
+\label{eq:omega}
+\end{equation}
+Los líquidos simples dejan de ser newtonianos cuando $\dot\gamma^*$ se acerca a 1 \cite{evans}; la curva de flujo
+(E4) usa $\dot\gamma^* = 0.05$--$0.8$, y E2 usa $\dot\gamma^* = 0.2$ ($\Omega = \OMEGA$ rad/s).
+
+\subsection{Qué se conserva y qué se pierde}
+
+\begin{tabular}{p{7.3cm}p{7.3cm}}
+\toprule
+Se conserva & Se pierde \\
+\midrule
+$\delta$ y curvatura exactas del Z3-DIN & Fondo, cono y tapa: $C_L = 1$ por construcción \\
+10 partículas a lo ancho del gap & La comparación directa con el $C_L = 1.10$ de la norma \\
+Fórmulas \eqref{eq:couette}--\eqref{eq:iso} con la torca de la pared lateral & La prueba de flotación (necesita fondo) \\
+La ley de fuerza, el integrador y el paso de tiempo & \\
+\bottomrule
+\end{tabular}
+
+Un sector con fondo y tapa (para medir $C_L$) no funciona igual: cerca del eje el sector es más angosto que el
+radio de interacción ($r < 2(r_c + r_{skin})/\Delta\theta \approx 1.1$ cm) y una partícula vería varias imágenes de sí
+misma. El modo \code{"completo"} del código sigue disponible para ese caso.
+
+%=====================================================================
+\section{Verificación del código}
+%=====================================================================
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Lista de vecinos.} En 1\,500 puntos aleatorios de la celda, la lista periódica coincide par por par
+  con una búsqueda de fuerza bruta que usa \eqref{eq:imagen} (prueba T0b).
+\item \textbf{Fuerza conservativa a través de las caras.} En las partículas más cercanas a las caras,
+  \begin{equation}
+  \vec F_i = -\,\frac{\partial U_{tot}}{\partial \vec r_i},\qquad U_{tot} = \sum_{\text{pares}} \big[U(r_{ij}) - U(r_c)\big],
+  \label{eq:gradiente}
+  \end{equation}
+  con la derivada calculada numéricamente y $U_{tot}$ calculada por un camino independiente (T0b). Esto comprueba
+  \eqref{eq:imagen} y \eqref{eq:tercera}.
+\item \textbf{Las caras no se notan.} A temperatura alta ($T^* \approx \TUNIF$, sin burbujas) la densidad es uniforme
+  en $\theta$ (figura~\ref{fig:verif}): si las caras periódicas estuvieran mal, se acumularían o faltarían
+  partículas junto a ellas.
+\item \textbf{Energía.} Con paredes elásticas, $E = K + U_{tot}$ se conserva al 1.4--1.6\,\% de $K$ en 9\,000 pasos.
+\item \textbf{Compatibilidad.} Con \code{GEOMETRY\_MODE = "completo"} y la geometría de \code{v4}, el código nuevo
+  reproduce la trayectoria de \code{v4} hasta $10^{-15}$ cm.
+\item \textbf{Costo.} 2.2 ms por paso: 150\,000 pasos en unos 6 minutos.
+\end{enumerate}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth]{fig/f8_verificacion.pdf}
+\caption{Número de partículas en 8 franjas de $\theta$ de la celda, promediado en 17 instantes a $T^* \approx
+\TUNIF$ (paredes elásticas, termostato). La línea es el valor uniforme $N/8$; las barras de las orillas son las
+franjas junto a las caras periódicas.}
+\label{fig:verif}
+\end{figure}
+
+%=====================================================================
+\section{Primeros resultados y problemas abiertos}
+%=====================================================================
+
+\subsection{Equilibrio (E0)}
+
+La figura~\ref{fig:radial} muestra la celda en equilibrio con los valores actuales del panel ($\rho^* = 0.77$,
+paredes con \code{damp = 0.75}). La temperatura es casi uniforme en el gap, pero la densidad no: en el centro
+llega a $\rho^* \approx \RHOMAX$ y cae a
+$\approx \RHOWALL$ junto a las paredes: \textbf{el líquido se despega de ellas}. Las paredes del código solo reflejan
+partículas, no las atraen, así que un líquido cohesivo prefiere juntarse lejos de ellas. Y como la densidad inicial
+es menor que la del líquido, sobra volumen.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/f7_celda_e0.pdf}
+\caption{Celda en equilibrio al final de E0 ($\Omega = 0$, 10\,000 pasos). Izquierda: vista superior del sector.
+Centro: corte $r$--$z$; el rotor (rojo) y la copa (negro) en los bordes, y las caras periódicas en $z$ punteadas.
+Derecha: densidad y temperatura reducidas en 10 bins del gap (segunda mitad de la corrida).}
+\label{fig:radial}
+\end{figure}
+
+\subsection{Couette (E2) y torca (E3)}
+
+Con $\dot\gamma^* = 0.2$, colisión sin deslizamiento con el rotor (\code{damp\_t = 0}) y 150\,000 pasos:
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Las torcas se equilibran.} La torca que el rotor da al fluido y la que el fluido da a la copa son
+  iguales y opuestas en todo momento (figura~\ref{fig:e2}, izquierda): $M_{rotor} + M_{copa} = \BALANCE$ de
+  $M_{rotor}$ en la segunda mitad. El momento angular del fluido ya no cambia; es el balance que lleva a
+  \eqref{eq:tau}.
+\item \textbf{Pero la torca sigue creciendo.} Su valor sube durante toda la corrida. E2 no usa termostato, y las
+  paredes inelásticas (\code{damp = 0.75}) enfrían el fluido: $K$ baja cerca de 10\,\%. Un líquido más frío es
+  más viscoso, así que la torca crece. Para medir $\mu$ hay que fijar la temperatura con el termostato \eqref{eq:Tstar}
+  sobre la velocidad peculiar, como hacen E4 y E5.
+\item \textbf{Pero el perfil no es el de Couette.} $\bar v_\theta/(\Omega R_i)$ va de \VTIN\ junto al rotor a
+  \VTOUT\ junto a la copa, contra 0.95 y 0.05 de \eqref{eq:couette} en los mismos bins (figura~\ref{fig:e2},
+  derecha). El fluido \emph{desliza} en las dos paredes: no alcanza la velocidad del rotor y arrastra la copa. La
+  fórmula de Margules \eqref{eq:margules}, que supone no deslizamiento, da $\mu = \MUMARG$; la viscosidad local, con
+  el gradiente medido, da $\MULOCAL$ (unidades del código). No coinciden porque la hipótesis de no deslizamiento no
+  se cumple.
+\item \textbf{El resultado depende de la corrida.} En la corrida de Iván con los mismos parámetros, el perfil salió
+  casi plano ($\bar v_\theta/(\Omega R_i) \approx 0.34$ en todo el gap: el fluido giró como bloque). Con huecos y
+  capas despegadas, el estado final depende de dónde quedaron los huecos; es otra señal de que la densidad y las
+  paredes deben corregirse antes de medir.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/f9_couette.pdf}
+\caption{E2 en la celda periódica. Izquierda: torca del rotor y de la copa (signo cambiado), promedio móvil de 5\,000
+pasos. Centro: densidad reducida en el gap. Derecha: perfil de velocidad medido (segunda mitad) contra la solución
+de Couette.}
+\label{fig:e2}
+\end{figure}
+
+\subsection{Lo que falta antes de medir la viscosidad}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Densidad.} Elegir \code{DZ\_FACTOR} (es decir, $\rho^*$ \eqref{eq:rho}) para que el líquido llene la
+  celda; la densidad del centro del gap en E0 es la referencia.
+\item \textbf{Paredes.} Para recuperar el no deslizamiento, las paredes deben ``agarrar'' al fluido: por ejemplo,
+  paredes hechas de partículas fijas que interactúan con \eqref{eq:fuerza}, o paredes térmicas que devuelven las
+  partículas con la velocidad de la pared más una velocidad térmica \cite{tehver}.
+\item \textbf{Fase.} Confirmar con E1 (desplazamiento cuadrático medio) que la $T^*$ de trabajo corresponde a un
+  líquido.
+\item Después: curva de flujo $\tau_{rep}(\dot\gamma_{rep})$ (E4) para decidir si el modelo es newtoniano, $\mu(T^*)$
+  (E5) e independencia del tamaño de la celda (E7, con arco y altura al doble).
+\end{enumerate}
+
+%=====================================================================
+\appendix
+\section{Correspondencia entre símbolos y variables del código}
+%=====================================================================
+
+\begin{tabular}{llp{8.4cm}}
+\toprule
+Símbolo & Código & Significado \\
+\midrule
+$R_i$, $R_o$ & \code{R\_in}, \code{R\_out} & radios del rotor y de la copa \\
+$\delta$, $\kappa$ & \code{DELTA}, \code{kappa} & $R_o/R_i$ y $R_i/R_o$ \\
+$n_{gap}$ & \code{GAP\_PARTICLES} & separaciones $r_0$ a lo ancho del gap \\
+$\Delta\theta$, $A$ & \code{SECTOR\_ANGLE}, \code{SECTOR\_ARC} & ángulo de la celda y su arco en $R_i$ (en $r_0$) \\
+$H_z$, $n_z$ & \code{HZ}, \code{PERIODIC\_Z\_LAYERS} & altura periódica y número de capas \\
+$\Omega$ & \code{ROT\_OMEGA}, \code{omega} & velocidad angular del rotor \\
+$M$ & \code{torque["rotor\_lateral"]} & torca de la pared lateral del rotor \\
+$2\pi/\Delta\theta$ & \code{TORQUE\_SCALE} & factor sector $\rightarrow$ anillo \eqref{eq:Mescala} \\
+$r_0$, $r_c$, $r_{Min}$ & \code{r\_0}, \code{r\_c}, \code{rMin} & equilibrio, corte y distancia mínima \\
+$\varepsilon$, $t_0$ & \code{well\_depth(...)}, \code{T0\_RED} & escalas de energía y de tiempo \\
+$\dot\gamma^*$ & \code{FLOW\_GAMMA\_STAR} & tasas de corte reducidas de E4 \\
+$\rho^*$ & \code{1/DZ\_FACTOR} & densidad reducida de la red inicial \\
+\bottomrule
+\end{tabular}
+
+\begin{thebibliography}{9}
+\bibitem{iso} ISO 3219:1993. \emph{Plastics --- Polymers/resins in the liquid state or as emulsions or dispersions ---
+Determination of viscosity using a rotational viscometer with defined shear rate}. Anexo A.
+\bibitem{greenspan} D. Greenspan. \emph{Particle Modeling}. Birkhäuser, 1997.
+\bibitem{allen} M. P. Allen y D. J. Tildesley. \emph{Computer Simulation of Liquids}, 2.ª ed. Oxford University Press, 2017.
+\bibitem{hcb} J. O. Hirschfelder, C. F. Curtiss y R. B. Bird. \emph{Molecular Theory of Gases and Liquids}. Wiley, 1954.
+\bibitem{bird} R. B. Bird, W. E. Stewart y E. N. Lightfoot. \emph{Transport Phenomena}, 2.ª ed. Wiley, 2002.
+\bibitem{travis} K. P. Travis, B. D. Todd y D. J. Evans. Departure from Navier-Stokes hydrodynamics in confined
+liquids. \emph{Phys. Rev. E} 55, 4288--4295 (1997).
+\bibitem{bocquet} L. Bocquet y E. Charlaix. Nanofluidics, from bulk to interfaces. \emph{Chem. Soc. Rev.} 39, 1073--1095 (2010).
+\bibitem{evans} D. J. Evans y G. P. Morriss. \emph{Statistical Mechanics of Nonequilibrium Liquids}, 2.ª ed. Cambridge University Press, 2008.
+\bibitem{tehver} R. Tehver, F. Toigo, J. Koplik y J. R. Banavar. Thermal walls in computer simulations.
+\emph{Phys. Rev. E} 57, R17 (1998).
+\end{thebibliography}
+
+\end{document}

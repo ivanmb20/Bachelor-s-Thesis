@@ -9,6 +9,7 @@ Versión del notebook de la tesis modificada con Claude. Sigue el mismo orden de
 | `CHANGELOG.md` | Bitácora de versiones: qué cambió en cada una y por qué. |
 | `FUNCIONES.md` | Explicación detallada de cada función de la sección *Funciones* y de su construcción. |
 | `PROPUESTA_CELDA_PERIODICA.md` | Por qué se necesitan 10 partículas en el gap, por qué el potencial no reduce $N$ y la propuesta de celda periódica. |
+| `docs/guia_celda_periodica/GUIA_CELDA_PERIODICA.pdf` | Guía (PDF) del cambio de perspectiva del modelo v4 a la celda periódica, con cada ecuación justificada; fuente LaTeX y figuras en la misma carpeta. |
 
 ## Cómo se versiona
 
