@@ -5,7 +5,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,microtype}
 \usepackage[letterpaper,margin=2.4cm]{geometry}
-\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,enumitem,caption}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,enumitem,caption,array}
 \usepackage[most]{tcolorbox}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 \captionsetup{font=small,labelfont=bf}
@@ -477,6 +477,7 @@ Las partículas siguen obedeciendo \eqref{eq:newton} y \eqref{eq:fuerza} sin cam
 quién} interactúa cada una. Como el giro conserva distancias y la torca alrededor de $z$, el momento angular total
 $L_z$ se conserva igual que en el reómetro completo. Para que una partícula no interactúe con su propia imagen, el
 arco y la altura deben ser al menos $2(r_c + r_{skin}) = 3.7\,r_0$; se usan $20\,r_0$ y $16\,dz$.
+El apéndice~\ref{ap:imagen} desarrolla todo esto con figuras.
 \end{greenspan}
 
 \subsection{Tamaño de la celda}
@@ -656,6 +657,8 @@ $r_0$, $r_c$, $r_{Min}$ & \code{r\_0}, \code{r\_c}, \code{rMin} & equilibrio, co
 $\varepsilon$, $t_0$ & \code{well\_depth(...)}, \code{T0\_RED} & escalas de energía y de tiempo \\
 $\dot\gamma^*$ & \code{FLOW\_GAMMA\_STAR} & tasas de corte reducidas de E4 \\
 $\rho^*$ & \code{1/DZ\_FACTOR} & densidad reducida de la red inicial \\
+$r_l$ & \code{r\_c + r\_skin} & radio de la lista de Verlet \\
+$k$, $l$ & \code{best\_k}, \code{round(dz/HZ)} & copia elegida por la imagen mínima \eqref{eq:dmin} \\
 \bottomrule
 \end{tabular}
 
@@ -844,6 +847,8 @@ Un detalle de implementación: \code{\_add\_torque} usa la posición ya reflejad
 reflejo conserva el ángulo y cambia el brazo $r$ en menos de una fracción de $r_0$, así que el error relativo es del
 orden de $r_0/R_i \approx 1\,\%$ o menos.
 \end{greenspan}
+
+\input{apC.tex}
 
 \begin{thebibliography}{9}
 \bibitem{iso} ISO 3219:1993. \emph{Plastics --- Polymers/resins in the liquid state or as emulsions or dispersions ---

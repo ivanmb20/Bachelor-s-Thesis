@@ -1,0 +1,214 @@
+%=====================================================================
+\section{Imagen mínima: cómo interactúa una partícula con las celdas imagen}
+\label{ap:imagen}
+%=====================================================================
+
+La sección~\ref{sec:celda} resumió la imagen mínima en dos ecuaciones, \eqref{eq:imagen} y \eqref{eq:tercera}. Este
+apéndice las desarrolla: qué es una celda imagen, cómo actúa una partícula de la celda sobre otra que está ``del otro
+lado'' de una cara, por qué todo depende del radio de corte y qué partes del código cambió la elección de la celda.
+Los números son de la configuración líquida de \code{v8} ($N = 3\,296$, $R_i\Delta\theta = 20\,r_0$,
+$H_z = 16\,dz = 16\,r_0$).
+
+\subsection{Qué es una celda imagen}
+
+La celda real es el sector $0 \le \theta < \Delta\theta$, $R_i \le r \le R_o$, $0 \le z < H_z$. Sus celdas imagen
+son copias de ella giradas $k\,\Delta\theta$ alrededor del eje y trasladadas $l\,H_z$ en $z$, con $k$ y $l$ enteros.
+La copia de la partícula $j$ en la celda $(k, l)$ está en
+\begin{equation}
+\vec r_j^{\,(k,l)} = R(k\,\Delta\theta)\,\vec r_j + l\,H_z\,\hat e_z ,
+\qquad
+\vec v_j^{\,(k,l)} = R(k\,\Delta\theta)\,\vec v_j ,
+\label{eq:copia}
+\end{equation}
+con $R$ el giro \eqref{eq:giro} aplicado a las componentes $(x, y)$.
+\begin{origen}
+Las imágenes \textbf{no son partículas nuevas}: no tienen estado propio ni se integran. Son la misma partícula $j$
+vista desde la celda vecina, y se mueven con ella. El sistema sigue teniendo $N$ partículas y $6N$ variables.
+La copia gira también la velocidad, porque en el flujo de Couette el vector $\vec v$ gira con la posición: en
+\eqref{eq:couette}, $\bar v_\theta$ depende solo de $r$ y apunta en $\hat e_\theta$, que gira con $\theta$.
+\end{origen}
+
+Las copias representan el fluido que rodea a la celda en el reómetro: a los lados, el resto del anillo; arriba y
+abajo, el fluido de otras alturas. Como el flujo es invariante ante \emph{cualquier} giro y cualquier traslación en
+$z$, el fluido de al lado se comporta igual que el de la celda. Por eso no importa que
+$2\pi/\Delta\theta = 37.2$ no sea entero: la celda no pretende ser literalmente $1/37$ del reómetro, sino una muestra
+de un flujo que no cambia con $\theta$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{fig/fC1_imagen_theta.pdf}
+\caption{Interacción a través de la cara $\theta = 0$ (ángulo exagerado; el real es $9.67^\circ$). La partícula $i$
+está junto a la cara $\theta = 0$ y la $j$ junto a la cara $\theta = \Delta\theta$: dentro de la celda están lejos,
+pero la copia $j' = R(-\Delta\theta)\vec r_j$ (celda $k=-1$) queda dentro del radio de corte de $i$. La fuerza se
+calcula con $j'$; la reacción $-\vec F_{ij}$ que siente $j'$ se gira $+\Delta\theta$ para aplicarla a $j$.}
+\label{fig:C1}
+\end{figure}
+
+\subsection{La interacción con una partícula de una celda imagen}
+
+\paragraph{Qué copia se usa.} Para el par $(i, j)$ se busca, entre todas las copias de $j$, la más cercana a $i$:
+\begin{equation}
+\vec d_{ij} = \vec r_i - \vec r_j^{\,(k,l)},\qquad (k, l) = \arg\min_{k,\,l} \bigl|\vec r_i - \vec r_j^{\,(k,l)}\bigr| .
+\label{eq:dmin}
+\end{equation}
+Si $|\vec d_{ij}| < r_c$, la fuerza es la de Greenspan \eqref{eq:fuerza} con $\vec d_{ij}$ en lugar de
+$\vec r_i - \vec r_j$. Si $|\vec d_{ij}| \ge r_c$, ninguna copia interactúa con $i$ (la más cercana ya está fuera del
+corte). En la figura~\ref{fig:C1}, $i$ está junto a la cara $\theta = 0$ y la copia más cercana de $j$ es la de la
+celda $k = -1$.
+
+\paragraph{Las dos direcciones se eligen por separado.} Como el giro no cambia $z$ y la traslación no cambia
+$(x, y)$,
+\begin{equation}
+\bigl|\vec r_i - \vec r_j^{\,(k,l)}\bigr|^2
+= \underbrace{\bigl|(x_i, y_i) - R(k\Delta\theta)(x_j, y_j)\bigr|^2}_{\text{solo depende de } k}
++ \underbrace{\bigl(z_i - z_j - l H_z\bigr)^2}_{\text{solo depende de } l},
+\label{eq:separa}
+\end{equation}
+y el mínimo de la suma es la suma de los mínimos. El código elige $l$ con
+$d_z \leftarrow d_z - H_z\,\mathrm{round}(d_z/H_z)$ y $k$ probando $0, \pm1$. Esto incluye las copias en
+diagonal, que aparecen junto a las esquinas como la de la figura~\ref{fig:C2} (en \code{v8}, 36 de los 35\,546 pares
+dirigidos): no hace falta un caso aparte.
+
+\paragraph{Por qué basta con $k \in \{0, \pm1\}$.} Solo interesan los pares con $|\vec d_{ij}| < r_l$. Como la celda
+mide más que $2 r_l$ (sección~\ref{sec:apCcorte}), una copia a distancia menor que $r_l$ solo puede estar en la celda
+real o en una vecina inmediata.
+
+\paragraph{Tercera ley de Newton con giro.} La copia $j'$ siente $-\vec F_{ij}$, como en cualquier par. Pero $j'$ es
+$j$ girada $k\Delta\theta$; para aplicar esa fuerza a la partícula real hay que deshacer el giro:
+\begin{equation}
+\vec F_{ji} = R(-k\,\Delta\theta)\,\bigl(-\vec F_{ij}\bigr),\qquad (F_{ji})_z = -(F_{ij})_z .
+\label{eq:tercera2}
+\end{equation}
+\begin{greenspan}
+Lo que se conserva es lo que conserva el reómetro. El giro no cambia la componente $z$ de un producto cruz,
+$[R\vec a \times R\vec b]_z = [\vec a \times \vec b]_z$, así que la torca de $\vec F_{ji}$ sobre $j$ es la misma que
+la de $-\vec F_{ij}$ sobre $j'$, y la torca total del par es cero: \textbf{$L_z$ se conserva} y la torca sobre el
+rotor la equilibra solo la copa. En cambio, $\vec F_{ij} + \vec F_{ji} \ne 0$ en $(x, y)$: el momento lineal
+horizontal no se conserva en pares que cruzan la cara. Eso es correcto: en el reómetro tampoco se conserva (las
+paredes lo cambian), y la simetría del problema es de giro, no de traslación. En la configuración de \code{v8}:
+$\sum_i \tau_{z,i} = -1.2\times10^{-10}$ frente a $\sum_i|\tau_{z,i}| = 1.9\times10^{7}$ (redondeo), mientras que
+$\sum_i F_{x,i}$ es del orden de $10^{-3}\sum_i|F_{x,i}|$.
+\end{greenspan}
+
+\paragraph{Verificación.} Se construyeron las 8 celdas vecinas explícitamente con \eqref{eq:copia} y se sumaron, por
+fuerza bruta, todas las fuerzas sobre las partículas reales. La diferencia máxima con la fuerza del código es
+$9.8\times10^{-14}$ relativa: el código da exactamente la fuerza de un fluido rodeado por sus copias. De los pares
+dentro de $r_c$, el 6.2\,\% cruza una cara, y el 21\,\% de las partículas tiene al menos un vecino que es una copia.
+Sin imágenes, la fuerza de ese 21\,\% sería incorrecta: esas partículas verían un vacío detrás de la cara y la celda se
+comportaría como un trozo de fluido con superficies libres.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/fC2_desenrollado.pdf}
+\caption{Celda real y sus 8 vecinas, desenrolladas en $(s = R_i\theta,\ z)$, con las partículas de una capa radial a
+media altura del gap de la configuración líquida de \code{v8}. La estrella es una partícula en la esquina; tiene 8
+vecinos reales (azul) y 5 que son copias (rojo): 4 de la celda vecina en $\theta$ y 1 de la de abajo. Las franjas naranjas, de ancho
+$r_l$, son las zonas donde el constructor de la lista crea copias (sección~\ref{sec:apCcodigo}).}
+\label{fig:C2}
+\end{figure}
+
+\subsection{Relación con el radio de corte}
+\label{sec:apCcorte}
+
+Intervienen tres longitudes:
+\begin{itemize}[leftmargin=*]
+\item $r_c = 1.36\,r_0$: más allá de él la fuerza \eqref{eq:fuerza} vale cero.
+\item $r_l = r_c + r_{skin} = 1.86\,r_0$: radio de la lista de Verlet. La lista guarda los pares a menos de $r_l$ para
+  que siga siendo válida mientras ninguna partícula se mueva más de $r_{skin}/2$ \cite{allen}.
+\item El tamaño de la celda: la separación entre dos copias de la misma partícula. En $z$ es $H_z$. En $\theta$ es la
+  cuerda $2r\sin(\Delta\theta/2)$, que crece con $r$: la mínima está en $R_i$, y por eso \code{SECTOR\_ARC} se mide
+  sobre $R_i$.
+\end{itemize}
+La condición que se impone (y que el código verifica con un \code{assert}) es
+\begin{equation}
+2R_i\sin(\Delta\theta/2) \ \ge\ 2 r_l, \qquad H_z \ \ge\ 2 r_l .
+\label{eq:condtam}
+\end{equation}
+\begin{origen}
+Dos copias de $j$ están separadas al menos por el tamaño $L$ de la celda. Si ambas estuvieran a menos de $r_l$ de $i$,
+la desigualdad del triángulo daría $L \le |\vec r_i - \vec r_j^{\,(1)}| + |\vec r_i - \vec r_j^{\,(2)}| < 2r_l$. Por
+lo tanto, si $L \ge 2r_l$, \emph{a lo más una} copia de cada $j$ está dentro de $r_l$ de $i$. Esto garantiza tres
+cosas:
+\begin{enumerate}[leftmargin=*]
+\item Cada par interactúa una sola vez: no se cuenta dos veces la misma partícula.
+\item $i$ no interactúa consigo misma: su copia más cercana está a $L \ge 2r_l > r_c$.
+\item La lista puede guardar solo el índice $j$, sin $k$ ni $l$: la copia válida es única, y el kernel la vuelve a
+  elegir en cada paso con \eqref{eq:dmin}. Así la lista sigue siendo correcta aunque $j$ cruce una cara entre dos
+  reconstrucciones.
+\end{enumerate}
+Se usa $r_l$ y no $r_c$ porque la lista debe valer durante varios pasos. Con solo $L \ge 2r_c$, un par podría tener
+dos copias dentro de $r_l$, y la lista quedaría ambigua.
+\end{origen}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/fC3_tamano.pdf}
+\caption{Izquierda: si $L \ge 2r_l$, el círculo de radio $r_l$ alrededor de $i$ contiene una sola copia de $j$ y
+ninguna de $i$. Centro: si $L < 2r_l$, contiene dos copias de $j$ y una de $i$; la imagen mínima deja de tener
+sentido. Derecha: separación entre copias en la celda usada, $19.98\,r_0$ en $R_i$ y $21.66\,r_0$ en $R_o$, y
+$H_z = 16\,r_0$, frente a $2r_l = 3.72\,r_0$.}
+\label{fig:C3}
+\end{figure}
+
+\begin{greenspan}
+La condición \eqref{eq:condtam} es \emph{cinemática}: asegura que la suma de fuerzas sea la del fluido con sus copias.
+No asegura que la celda sea \emph{físicamente} suficiente. Un fluido tiene correlaciones (la estructura de vecinos,
+fluctuaciones de densidad y de velocidad) que se extienden algunas veces $r_0$; si la celda fuera de apenas $2r_l$, una
+partícula sentiría su propia perturbación al regresar por el otro lado. Por eso se usan $20\,r_0$ y $16\,r_0$, unas 5
+veces el mínimo, y la prueba E7 (independencia del tamaño de la celda) debe confirmar que $\mu$ no cambia al agrandarla.
+\end{greenspan}
+
+\subsection{¿La geometría de la celda cambia el código?}
+\label{sec:apCcodigo}
+
+La ley de fuerza, el integrador y los parámetros físicos no cambian. Lo que cambia es \emph{con quién} se calcula cada
+fuerza, y eso se concentra en cómo se obtiene $\vec d_{ij}$:
+
+\begin{center}
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{7.4cm}}
+\toprule
+Pieza & Modo \code{"completo"} & Modo \code{"celda\_gap"} \\
+\midrule
+Ley de fuerza (\code{\_greenspan\_\allowbreak force\_d}) & \multicolumn{2}{>{\raggedright\arraybackslash}p{11.2cm}}{igual; solo recibe $\vec d_{ij}$ en vez de las dos posiciones} \\
+Leap-Frog, $h$, $G, H, p, q, r_{Min}$ & \multicolumn{2}{>{\raggedright\arraybackslash}p{11.2cm}}{igual} \\
+Vector del par $\vec d_{ij}$ & $\vec r_i - \vec r_j$ & imagen mínima \eqref{eq:dmin} con \code{\_min\_image\_d} (kernel) y \code{min\_image\_vectors} (energía, criterio de reconstrucción) \\
+Reacción sobre $j$ & $-\vec F_{ij}$ & $R(-k\Delta\theta)(-\vec F_{ij})$ \eqref{eq:tercera2} \\
+Lista de Verlet (\code{\_build\_verlet\_\allowbreak list\_cells}) & celdas $O(N)$ & además, copias de las partículas en las franjas de ancho $r_l$ junto a las caras (figura~\ref{fig:C2}); solo sirven para buscar, la lista guarda el índice real $j$ \\
+Después de cada paso & paredes en todas las superficies & paredes solo en $R_i$ y $R_o$; \code{apply\_periodic} regresa a la celda a quien cruza una cara, girando $\vec r$ y $\vec v$ \\
+Red inicial (\code{gen\_pp\_3d}) & reómetro completo & sector; \code{remove\_seam\_overlaps} quita las encimadas en la costura $\theta$ \\
+Torca & directa & $\times\,2\pi/\Delta\theta$ \eqref{eq:Mescala}, $L = H_z$ \\
+Trayectorias (MSD) & directas & \code{unwrap\_frames} deshace los giros y traslaciones \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{origen}
+El diseño hace que el código viejo sea un caso particular del nuevo. Con \code{KERNEL\_ANGLE = KERNEL\_HZ = 0}
+(modo \code{"completo"}), \code{\_min\_image\_d} devuelve $\vec r_i - \vec r_j$ con $k = 0$ y el constructor no crea
+copias. El resultado coincide con el de \code{v5} hasta el redondeo, y la prueba T0b compara la lista por celdas con la de fuerza bruta.
+
+Dos detalles que se arreglaron por la geometría:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Criterio de reconstrucción.} Cuando \code{apply\_periodic} regresa una partícula por la cara opuesta,
+  su posición salta casi $L$. Con la resta directa, \code{should\_rebuild\_list} creería que se movió $20\,r_0$ y
+  reconstruiría la lista en cada cruce. Con imagen mínima mide el desplazamiento verdadero.
+\item \textbf{Costura de la red inicial.} La red cartesiana no coincide consigo misma al girarla $\Delta\theta$:
+  junto a la cara $\theta$ algunas partículas quedan encimadas con las copias de la otra cara y se quitan.
+\end{itemize}
+\end{origen}
+
+\paragraph{Qué se puede cambiar sin tocar el código.} \code{SECTOR\_ARC}, \code{PERIODIC\_Z\_LAYERS},
+\code{GAP\_PARTICLES}, \code{DELTA} y \code{DZ\_FACTOR} son parámetros: se cambian en la celda de parámetros y
+\code{derive\_parameters} recalcula $\Delta\theta$, $H_z$ y el factor de torca. El \code{assert} detiene la corrida si
+la nueva celda viola \eqref{eq:condtam}.
+
+\paragraph{Qué sí requeriría código nuevo.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Una celda menor que $2r_l$.} Habría que probar más giros ($k = \pm2, \dots$) y guardar $k$ en la lista,
+  porque la copia válida dejaría de ser única.
+\item \textbf{Un sector con fondo y tapa}, para medir $C_L$. Cerca del eje la cuerda $2r\sin(\Delta\theta/2)$ es menor
+  que $2r_l$ (para $r < 1.1$ cm), y ahí falla \eqref{eq:condtam}; habría que simular el anillo completo cerca del eje.
+\item \textbf{Una celda de otra simetría}, por ejemplo una caja con flujo de Couette plano. Las copias serían
+  traslaciones, con un desplazamiento que crece con el tiempo (condiciones de Lees--Edwards \cite{allen}), y no giros.
+\end{itemize}
