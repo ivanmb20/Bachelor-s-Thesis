@@ -274,7 +274,7 @@ $b$ (y en muchos instantes). La torca $M$ es el momento angular $L_z = m(x v_y -
 entrega a las partículas en cada choque, dividido entre el tiempo: es el teorema $dL_z/dt = M$ aplicado a los impulsos
 de la pared. La \emph{transición discreto $\rightarrow$ continuo} ocurre en estos promedios, y solo es válida si cada
 bin tiene muchas partículas y si hay varios bins a lo ancho del gap. Esa es la condición que el modelo \code{v4} no
-cumplía.
+cumplía. La deducción completa de las dos expresiones está en el apéndice~\ref{ap:deduccion}.
 \end{greenspan}
 
 %=====================================================================
@@ -658,6 +658,192 @@ $\dot\gamma^*$ & \code{FLOW\_GAMMA\_STAR} & tasas de corte reducidas de E4 \\
 $\rho^*$ & \code{1/DZ\_FACTOR} & densidad reducida de la red inicial \\
 \bottomrule
 \end{tabular}
+
+
+%=====================================================================
+\section{Deducción del perfil $\bar v_\theta$ y de la torca $M$}
+\label{ap:deduccion}
+%=====================================================================
+
+Este apéndice justifica las dos expresiones de \eqref{eq:discreto}. Ambas salen de la misma cantidad: la componente
+$z$ de $\vec r\times\vec v$.
+
+\subsection{La velocidad tangencial de una partícula}
+
+\paragraph{Paso 1: coordenadas.} La partícula $i$ está en $\vec r_i = (x_i, y_i, z_i)$, con
+\begin{equation}
+x_i = r_i\cos\theta_i,\qquad y_i = r_i\sin\theta_i,\qquad r_i = \sqrt{x_i^2 + y_i^2}.
+\label{eq:polares}
+\end{equation}
+
+\paragraph{Paso 2: derivar en el tiempo.} Por la regla de la cadena, con $v_{x,i} = dx_i/dt$ y $v_{y,i} = dy_i/dt$:
+\begin{equation}
+\frac{dx_i}{dt} = \cos\theta_i\,\frac{dr_i}{dt} - r_i\sin\theta_i\,\frac{d\theta_i}{dt},\qquad
+\frac{dy_i}{dt} = \sin\theta_i\,\frac{dr_i}{dt} + r_i\cos\theta_i\,\frac{d\theta_i}{dt}.
+\label{eq:derivadas}
+\end{equation}
+
+\paragraph{Paso 3: la combinación que elimina el movimiento radial.}
+\begin{align}
+x_i\frac{dy_i}{dt} - y_i\frac{dx_i}{dt}
+&= r_i\cos\theta_i\left(\sin\theta_i\frac{dr_i}{dt} + r_i\cos\theta_i\frac{d\theta_i}{dt}\right)
+ - r_i\sin\theta_i\left(\cos\theta_i\frac{dr_i}{dt} - r_i\sin\theta_i\frac{d\theta_i}{dt}\right) \nonumber\\
+&= r_i^2\left(\cos^2\theta_i + \sin^2\theta_i\right)\frac{d\theta_i}{dt} = r_i^2\,\frac{d\theta_i}{dt}.
+\label{eq:combinacion}
+\end{align}
+Los términos con $dr_i/dt$ se cancelan: esta combinación solo ``ve'' el giro alrededor del eje.
+
+\paragraph{Paso 4: identificar $v_\theta$.} La velocidad tangencial es la del movimiento angular,
+$v_{\theta,i} = r_i\,d\theta_i/dt$. Dividiendo \eqref{eq:combinacion} entre $r_i$:
+\begin{equation}
+v_{\theta,i} = \frac{x_i\,v_{y,i} - y_i\,v_{x,i}}{r_i} = \vec v_i\cdot\hat e_\theta,
+\qquad \hat e_\theta = \left(-\frac{y_i}{r_i},\ \frac{x_i}{r_i},\ 0\right).
+\label{eq:vtheta}
+\end{equation}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.75\textwidth]{fig/fB1_velocidad.pdf}
+\caption{Descomposición de la velocidad de una partícula en una parte radial ($\hat e_r$) y una tangencial
+($\hat e_\theta$). La línea roja punteada es el círculo de radio $r_i$: $v_\theta$ es la rapidez con que la partícula
+avanza a lo largo de él. Proyectar $\vec v_i$ sobre $\hat e_\theta$ da \eqref{eq:vtheta}.}
+\label{fig:B1}
+\end{figure}
+
+\begin{greenspan}
+\eqref{eq:vtheta} es una identidad geométrica válida para cada partícula en cada paso, sin ninguna hipótesis de
+continuo. El código la usa así porque solo requiere productos de componentes cartesianas, que son las que da el
+Leap-Frog \eqref{eq:leapfrog}; no hace falta calcular $\theta_i$. El numerador es $(\vec r_i\times\vec v_i)_z$, la
+misma cantidad que define el momento angular (sección~\ref{ap:Lz}).
+\end{greenspan}
+
+\subsection{De la velocidad de cada partícula al perfil del fluido}
+
+En el continuo, la velocidad del fluido en un punto es el momento por unidad de masa contenido en un volumen pequeño
+$\Delta V$ alrededor de ese punto:
+\begin{equation}
+\vec u(\vec r) = \frac{\sum_{i\in\Delta V} m_i\,\vec v_i}{\sum_{i\in\Delta V} m_i}.
+\label{eq:granogrueso}
+\end{equation}
+\begin{origen}
+Es la definición de velocidad de un elemento de fluido como la del centro de masa de lo que contiene
+(\emph{promedio de grano grueso}). Garantiza que $\rho\,\vec u$ sea la densidad de momento, que es lo que conservan
+las ecuaciones del continuo.
+\end{origen}
+
+En el gap, el volumen $\Delta V$ es un \emph{bin}: el anillo $r_b - \Delta r/2 < r < r_b + \Delta r/2$ dentro de la altura
+medida. Como todas las partículas tienen la misma masa, $m$ se cancela; proyectando sobre $\hat e_\theta$ con
+\eqref{eq:vtheta} y promediando también sobre $n_f$ instantes del estado estacionario:
+\begin{equation}
+\bar v_\theta(r_b) = \frac{1}{n_f}\sum_{\text{instantes}}\ \frac{1}{N_b}\sum_{i\in b}\frac{x_i\,v_{y,i} - y_i\,v_{x,i}}{r_i}.
+\label{eq:perfilbin}
+\end{equation}
+
+\paragraph{Por qué hacen falta tantas partículas.} La velocidad de cada partícula tiene una parte de flujo y una
+parte térmica. La térmica tiene desviación $\sqrt{k_BT/m}$, y en E2 eso equivale a unos \STDV\ veces la velocidad del
+rotor $\Omega R_i$ (figura~\ref{fig:B2}, izquierda: la nube gris). El promedio de $N_b$ partículas reduce esa dispersión
+como $1/\sqrt{N_b}$; en un instante hay unas \NBIN\ partículas por bin, y con 150 instantes el perfil queda limpio
+(figura~\ref{fig:B2}, derecha). Los instantes consecutivos no son del todo independientes, así que el error real es algo
+mayor que $1/\sqrt{N_b\,n_f}$, pero sigue siendo pequeño frente al perfil.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/fB2_promedio.pdf}
+\caption{Del ruido de las partículas al perfil, con los datos de E2. Izquierda: $v_{\theta,i}$ de cada partícula en
+el último instante (gris) y su promedio por bin (azul, con el error estándar). Derecha: el promedio de un instante
+contra el de 150 instantes \eqref{eq:perfilbin}, y la solución de Couette.}
+\label{fig:B2}
+\end{figure}
+
+\begin{greenspan}
+Aquí ocurre el paso de lo discreto a lo continuo. El perfil $\bar v_\theta(r)$ que se compara con \eqref{eq:couette} no
+es la velocidad de ninguna partícula, sino un promedio de grano grueso. Para que represente un campo continuo hacen
+falta dos cosas a la vez: muchas partículas en cada bin (para que el ruido baje) y bins delgados frente a la escala en
+que cambia el perfil (para que haya resolución). Con 2 partículas en el gap no se cumplen las dos; con 10 sí.
+Un detalle menor: dentro de un bin $v_\theta$ varía con $r$, y promediar $v_\theta$ o $r\,v_\theta/r_b$ difiere en un
+término de orden $(\Delta r/r_b)^2 \approx 10^{-4}$, despreciable.
+\end{greenspan}
+
+\subsection{Momento angular y torca}
+\label{ap:Lz}
+
+\paragraph{Paso 1: momento angular de una partícula.} Respecto al eje $z$, y usando \eqref{eq:vtheta}:
+\begin{equation}
+L_{z,i} = \big(\vec r_i\times m\,\vec v_i\big)_z = m\,(x_i\,v_{y,i} - y_i\,v_{x,i}) = m\,r_i\,v_{\theta,i}.
+\label{eq:Lzi}
+\end{equation}
+
+\paragraph{Paso 2: qué cambia el momento angular del fluido.} Para el total $L_z = \sum_i L_{z,i}$, derivando y
+usando \eqref{eq:newton}:
+\begin{equation}
+\frac{dL_z}{dt} = \sum_i \big(\vec r_i\times \vec F_i\big)_z
+= \underbrace{\sum_{i<j}\big[(\vec r_i - \vec r_j)\times\vec F_{ij}\big]_z}_{=\,0}
++ \sum_i \big(\vec r_i\times\vec F_i^{\,pared}\big)_z = M^{pared}.
+\label{eq:dLz}
+\end{equation}
+\begin{origen}
+El término $\vec v_i\times m\vec v_i$ de la derivada es cero. Las fuerzas entre partículas se agrupan por pares: con
+$\vec F_{ji} = -\vec F_{ij}$ queda $(\vec r_i - \vec r_j)\times\vec F_{ij}$, que es cero porque la ley de Greenspan
+\eqref{eq:fuerza} es \emph{central} (paralela a $\vec r_i - \vec r_j$). La gravedad es vertical y no tiene
+componente $z$ de torca. \textbf{Solo las paredes cambian el $L_z$ del fluido.}
+\end{origen}
+
+\paragraph{Paso 3: la pared actúa por impulsos.} En el código la pared no es una fuerza continua: en un choque
+cambia la velocidad de golpe, de $\vec v$ a $\vec v\,'$. Eso es un impulso $\vec J = m\,\Delta\vec v$ aplicado en la
+posición de la partícula, que cambia su momento angular en
+\begin{equation}
+\Delta L_{z,i} = \big(\vec r_i\times m\,\Delta\vec v_i\big)_z = m\,(x_i\,\Delta v_{y,i} - y_i\,\Delta v_{x,i})
+= m\,r_i\,\Delta v_{\theta,i}.
+\label{eq:impulso}
+\end{equation}
+La última igualdad es \eqref{eq:vtheta} aplicada a $\Delta\vec v$: \textbf{solo la parte tangencial del impulso
+cambia $L_z$}. La parte radial apunta hacia el eje y no hace torca (figura~\ref{fig:B3}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{fig/fB3_choque.pdf}
+\caption{Choque con la pared del rotor, vista de cerca (localmente la pared es casi plana). La partícula llega con
+$\vec v$ y sale con $\vec v\,'$: rebota en la dirección radial y, con \code{damp\_t = 0}, sale con la velocidad
+tangencial de la pared, $\Omega R_i$. A la derecha, el cambio $\Delta\vec v$ separado en sus partes radial y
+tangencial: solo la tangencial transfiere momento angular \eqref{eq:impulso}.}
+\label{fig:B3}
+\end{figure}
+
+\paragraph{Paso 4: de impulsos a torca.} Integrando \eqref{eq:dLz} sobre un intervalo $\Delta t$, la torca media de
+la pared es el momento angular que entregó dividido entre el tiempo:
+\begin{equation}
+M = \frac{1}{\Delta t}\int_t^{t+\Delta t} M^{pared}\,dt
+= \frac{1}{\Delta t}\sum_{\text{choques en }\Delta t} m\,(x\,\Delta v_y - y\,\Delta v_x).
+\label{eq:torcaimpulsos}
+\end{equation}
+El código hace exactamente esto: en cada paso, \code{\_add\_torque} suma $\Delta L_z$ de los choques con cada superficie,
+lo divide entre $h$, y después se promedia sobre muchos pasos. Gráficamente, $M$ es la pendiente del momento angular
+acumulado (figura~\ref{fig:B4}).
+
+\paragraph{Paso 5: la torca del motor y el balance.} Por la tercera ley, el fluido ejerce $-M$ sobre el rotor: es la
+torca que el motor del reómetro debe dar para mantener $\Omega$ constante, la que mide un reómetro real. En la
+simulación $\Omega$ está impuesta (el rotor se comporta como si tuviera inercia infinita), así que lo que entrega es
+justo lo que mediría el motor. En estado estacionario el fluido no acumula momento angular, $dL_z/dt = 0$, y
+\eqref{eq:dLz} da $M_{rotor} + M_{copa} = 0$: es la prueba E3 y el mismo balance que lleva a \eqref{eq:tau}.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig/fB4_Lz.pdf}
+\caption{Momento angular acumulado en E2. Izquierda: el que entrega el rotor y el que quita la copa; sus pendientes
+son las torcas \eqref{eq:torcaimpulsos} (crecen porque el fluido se enfría, sección~7.2). Derecha: la suma, que es el
+cambio de $L_z$ del fluido; sube mientras el fluido arranca y luego se estabiliza: estado estacionario.}
+\label{fig:B4}
+\end{figure}
+
+\begin{greenspan}
+\eqref{eq:impulso} explica el deslizamiento de la sección~7. Todo el arrastre del rotor sobre el fluido viene del
+cambio tangencial que impone \code{damp\_t}: con \code{damp\_t = 1} (deslizamiento perfecto) $\Delta v_\theta = 0$ y la
+pared no puede mover al fluido; con \code{damp\_t = 0} sí lo mueve, pero solo a las partículas que chocan. Si el líquido
+se despega de la pared (figura~\ref{fig:radial}) y pocas partículas chocan, se transmite poco momento angular.
+Un detalle de implementación: \code{\_add\_torque} usa la posición ya reflejada y no el punto exacto de contacto. El
+reflejo conserva el ángulo y cambia el brazo $r$ en menos de una fracción de $r_0$, así que el error relativo es del
+orden de $r_0/R_i \approx 1\,\%$ o menos.
+\end{greenspan}
 
 \begin{thebibliography}{9}
 \bibitem{iso} ISO 3219:1993. \emph{Plastics --- Polymers/resins in the liquid state or as emulsions or dispersions ---
