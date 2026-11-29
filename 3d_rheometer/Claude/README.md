@@ -36,3 +36,4 @@ git restore --source=claude-v1 -- 3d_rheometer/Claude/3d_rheometer.ipynb # recup
 | `claude-v6` | 2026-11-27 | Celda periódica del gap con geometría Z3-DIN, 3 296 partículas (C12) |
 | — | 2026-11-28 | Cambios de Iván: E2 de 150 000 pasos y `totalSteps = 150000` |
 | `claude-v7` | 2026-11-28 | Perfiles radiales de $\rho^*$, $T^*$ y $v_\theta$; vistas de la celda en la simulación larga (C13) |
+| `claude-v8` | 2026-11-29 | Paredes de Greenspan con capa de Langevin (no deslizamiento), $\rho^* = 1$, $T^*_w = 0.84$ (C14) |

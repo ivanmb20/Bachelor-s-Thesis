@@ -9,7 +9,31 @@ git diff claude-v5 claude-v6 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 git restore --source=claude-v2 -- 3d_rheometer/Claude/3d_rheometer.ipynb
 ```
 
-Las claves C1–C13 son las correcciones listadas en la primera celda del notebook.
+Las claves C1–C14 son las correcciones listadas en la primera celda del notebook.
+
+## claude-v8 — 2026-11-29 · Paredes de Greenspan con no deslizamiento y densidad mayor (C14)
+Base: claude-v7.
+
+- **Paredes nuevas** (`WALL_MODEL = "greenspan_langevin"`, solo en la celda periódica):
+  - *Fuerza de pared:* la ley de Greenspan sumada sobre un plano de partículas con densidad $\sigma_w = 1/r_0^2$, $f(d) = 2\pi\sigma_w\,d\,[U(d) - U(r_c)]$ (`wall_force_magnitude`, `wall_forces`). Repele a menos de $0.83\,r_0$ y atrae hasta $r_c$: la pared moja y el líquido ya no se despega.
+  - *Capa de Langevin* de espesor $r_0$ (`apply_wall_langevin`): la velocidad relaja hacia la de la pared con tasa $\gamma = 1/t_0$ y dispersión $k_BT_w/m$. Da no deslizamiento en promedio y fija la temperatura de pared `WALL_TSTAR`. Su cambio de momento angular cuenta en la torca.
+  - La reflexión geométrica queda como respaldo elástico. `run_phase` iguala `WALL_TSTAR` a la temperatura del termostato cuando hay termostato (E1, E4, E5).
+- **Barrido de densidad** (20 000 pasos, $\Omega = 0$; $\rho^*$ por bin del gap y coeficiente de variación de la densidad en $\theta$ y $z$):
+
+  | `DZ_FACTOR` | $T^*_w$ | $\rho^*$ interior | cv $\theta$ / $z$ | MSD (1 s) | Lectura |
+  | --- | --- | --- | --- | --- | --- |
+  | 1.3 | 0.5 | 0.31–1.13 | 0.11 / 0.10 | 6.5 $r_0^2$ | hueco en el centro del gap |
+  | 1.1 | 0.5 | 0.81–1.07 | 0.28 / 0.21 | 6.2 $r_0^2$ | heterogéneo (sólido o mezcla) |
+  | 1.0 | 0.5 | 1.00–1.05 | 0.22 / 0.19 | 5.7 $r_0^2$ | heterogéneo |
+  | 0.9 | 0.5 | 1.04–1.29 | 0.03 / 0.03 | 5.9 $r_0^2$ | difusión lenta |
+  | 1.3 | 0.84 | 0.72–0.87 | 0.13 / 0.19 | 34 $r_0^2$ | líquido con huecos |
+  | 1.1 | 0.84 | 0.92–0.98 | 0.05 / 0.03 | 28 $r_0^2$ | líquido homogéneo |
+  | **1.0** | **0.84** | **1.00–1.11** | **0.01 / 0.01** | **22 $r_0^2$** | **líquido homogéneo (elegido)** |
+  | 0.9 | 0.84 | 1.11–1.23 | 0.00 / 0.00 | 19 $r_0^2$ | líquido comprimido |
+
+- **Valores nuevos:** `DZ_FACTOR = 1.0` ($\rho^* = 1$) y `WALL_TSTAR = 0.84`. `N` sigue en 3 296 porque la altura $H_z = 16\,dz$ se encoge con `dz`. `EQ_STEPS = 20 000`.
+- **Fase líquida confirmada:** después de E0, el desplazamiento cuadrático medio crece linealmente (23.8, 46.5 y 70.5 $r_0^2$ a 1, 2 y 3 s), así que $D \approx 3.9\,r_0^2/$s; densidad homogénea y $T^* = 0.84$ uniforme.
+- **E2 (150 000 pasos, $\dot\gamma^* = 0.2$):** $v_\theta/(\Omega R_{in})$ de 0.82 a 0.16 (Couette: 0.95 a 0.05; v7: 0.65 a 0.27). Deslizamiento junto al rotor de 0.12 (v7: 0.31). La torca es estacionaria ($2.02$, $1.99$ y $2.02\times10^6$ en cuartos sucesivos) y está equilibrada con la copa al 1 %. $\mu$ de Margules = 1131 y $\mu$ local = 1505 (v7: 619 y 1448). La temperatura sube en el centro del gap (0.90 → 0.96): es calor viscoso que sale por las paredes.
 
 ## claude-v7 — 2026-11-28 · Gráficas para la celda periódica (C13)
 Base: el notebook de Iván del 28 nov, 00:49 (claude-v6 con `totalSteps = 150000`, `ROT_STEPS = 150_000` y la corrida de E2).

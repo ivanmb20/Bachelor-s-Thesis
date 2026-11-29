@@ -1,7 +1,7 @@
 # Funciones de `3d_rheometer.ipynb`: qué hace cada una y por qué está construida así
 
 Este documento recorre, celda por celda, la sección **Funciones** del notebook
-`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v7`, ver `CHANGELOG.md`; C13 solo agrega gráficas, descritas en el CHANGELOG). Para cada función se explica:
+`3d_rheometer/Claude/3d_rheometer.ipynb` (versión `claude-v8`, ver `CHANGELOG.md`; C13 solo agrega gráficas, descritas en el CHANGELOG). Para cada función se explica:
 
 - **Qué hace**: entradas, salidas y en qué parte de la simulación se usa.
 - **Cómo se construye**: la física o la geometría de la que sale cada línea.
@@ -88,6 +88,34 @@ en $R_i$ ($\Delta\theta = 9.67°$), altura $H_z = 16\,dz$ y el gap completo de $
 **Validez.** Arco y $H_z$ $\ge 2(r_c + r_{skin})$ (lo comprueba `derive_parameters`). La prueba T0b verifica que la lista
 periódica es idéntica a una búsqueda de fuerza bruta con imágenes y que $\vec F = -\nabla U$ en partículas junto a
 las caras. Con `GEOMETRY_MODE = "completo"` todo se reduce exactamente a la versión anterior.
+
+### Paredes de Greenspan con capa de Langevin (C14, `WALL_MODEL = "greenspan_langevin"`)
+
+**Por qué.** Con paredes que solo reflejan, un líquido cohesivo se despega de ellas (las paredes no lo atraen) y
+desliza; además, la única forma de transmitir momento angular era el choque, y casi nadie chocaba.
+
+**`wall_force_magnitude(d)`, `wall_forces(X)`.** La pared se modela como un plano de partículas de Greenspan con
+densidad superficial $\sigma_w$ (`WALL_DENSITY` $/r_0^2$). Sumando la ley de fuerza sobre el plano, con el anillo de
+radio $\rho$ a distancia $r = \sqrt{d^2+\rho^2}$ y área $2\pi\rho\,d\rho = 2\pi r\,dr$:
+
+$$U_w(d) = 2\pi\sigma_w\int_d^{r_c}[U(r) - U(r_c)]\,r\,dr, \qquad f(d) = -\frac{dU_w}{dd} = 2\pi\sigma_w\,d\,[U(d) - U(r_c)].$$
+
+Para $d < 0.83\,r_0$ es repulsiva y para $0.83\,r_0 < d < r_c$ atractiva: la pared "moja" como una capa más de fluido.
+Es radial (no hace torca). Se suma en `compute_net_forces_verlet_mod_numba` y en `accelerations`. Como
+$R_i \approx 118\,r_0$, se usa la aproximación de pared plana.
+
+**`apply_wall_langevin(X, V, omega_wall, mass, torque)`.** Se llama al final de `keepInside`. Para las partículas a
+menos de `WALL_LAYER` $r_0$ de una pared aplica la solución exacta de Ornstein-Uhlenbeck en un paso:
+
+$$\vec v \leftarrow \vec v_w + (\vec v - \vec v_w)\,e^{-\gamma h} + \sqrt{(1 - e^{-2\gamma h})\,k_BT_w/m}\;\vec\xi,$$
+
+con $\vec v_w = \Omega\hat z\times\vec r$ en el rotor y $0$ en la copa, $\gamma = $ `WALL_GAMMA_T0` $/t_0$ y $\vec\xi$
+gaussiana. En promedio el fluido junto a la pared se mueve con ella (no deslizamiento) y su temperatura tiende a
+$T_w$: las paredes absorben el calor viscoso, como en un reómetro real. El cambio $m\,r\,\Delta v_\theta$ se suma a la
+torca de la pared con `_add_torque`.
+
+**Reflexión.** Con estas paredes, `keepInside` refleja de forma elástica (`damp` y `damp_t` iguales a 1) solo como
+respaldo; el parámetro `ROT_DAMP_T` de E2 ya no interviene.
 
 ### Cómo se encadenan las funciones en un paso de tiempo
 
